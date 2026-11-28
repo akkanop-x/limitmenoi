@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# TokenMeNoi pre-commit hook. Enable with: git config core.hooksPath .githooks
+# Enforces AGENTS.md §2 (no commits on main) and §3 (checks must pass).
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  echo "pre-commit: direct commits to '$branch' are not allowed (AGENTS.md §2.1). Create a branch: git switch -c <type>/<description>" >&2
+  exit 1
+fi
+
+echo "pre-commit: docs check"
+bash scripts/check-docs.sh || exit 1
+
+if [ -f Cargo.toml ]; then
+  echo "pre-commit: cargo fmt"
+  cargo fmt --all -- --check || exit 1
+  echo "pre-commit: cargo clippy"
+  cargo clippy --workspace --all-targets -- -D warnings || exit 1
+  echo "pre-commit: cargo test"
+  cargo test --workspace || exit 1
+fi
