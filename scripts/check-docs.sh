@@ -74,7 +74,7 @@ for f in "${DOCS[@]}"; do
   if out=$(grep -nE '[0-9]+(\.[0-9]+)? ?%|\b[0-9]+ ?(ms|MB|KB|GB)\b' "$f"); then
     while IFS= read -r l; do report figure "$f:$l"; done <<<"$out"
   fi
-  if out=$(grep -niE 'guarantee[sd]? (a |an )?(reduction|saving)|benchmarks? show|reduces tokens by|(sqlx|rusqlite) (is|was|has been) chosen' "$f"); then
+  if out=$(grep -niE 'guarantee[sd]? (a |an )?(reduction|saving)|benchmarks? show|reduces tokens by' "$f"); then
     while IFS= read -r l; do report commitment "$f:$l"; done <<<"$out"
   fi
 done

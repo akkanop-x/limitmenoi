@@ -88,7 +88,7 @@ Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) canno
 
 | Key | Type | Default | Purpose | Subsystem |
 |---|---|---|---|---|
-| `retention` | duration string | `"TBD (Phase 1)"` ([OQ-11](open-questions.md#oq-11)) | How long session records are kept | [Session Manager](subsystems/session-manager.md) |
+| `retention` | duration string | `"7d"` ([OQ-11](open-questions.md#oq-11)) | How long session records are kept | [Session Manager](subsystems/session-manager.md) |
 | `store_handoff_metadata` | bool | `true` | Persist context-handoff metadata as references (item IDs, span offsets, fingerprints) — not error text, unless `storage.persist_content = true` | [Session Manager](subsystems/session-manager.md) |
 
 ### `[storage]`
@@ -105,7 +105,7 @@ Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) canno
 | `enabled` | bool | `true` | Record optimization metrics locally | [Analytics](subsystems/analytics-engine.md) |
 | `exclude_sensitive` | bool | `true` | Exclude sensitive command output from analytics | [Analytics](subsystems/analytics-engine.md) |
 | `store_command_metadata` | bool | `false` | Store command names and paths with analytics records (arguments are never stored) | [Analytics](subsystems/analytics-engine.md) |
-| `retention` | duration string | `"TBD (Phase 1)"` ([OQ-11](open-questions.md#oq-11)) | How long analytics records are kept | [Analytics](subsystems/analytics-engine.md) |
+| `retention` | duration string | `"30d"` ([OQ-11](open-questions.md#oq-11)) | How long analytics records are kept | [Analytics](subsystems/analytics-engine.md) |
 
 ### `[security]`
 
@@ -171,7 +171,7 @@ strategy = "auto"            # results are always labelled as estimates
 model = ""
 
 [session]
-retention = "TBD (Phase 1)"
+retention = "7d"             # OQ-11
 store_handoff_metadata = true
 
 [storage]
@@ -182,7 +182,7 @@ persist_content = false      # metadata only by default
 enabled = true
 exclude_sensitive = true
 store_command_metadata = false   # command names/paths not stored by default
-retention = "TBD (Phase 1)"
+retention = "30d"            # OQ-11
 
 [security]
 allow_network = false
@@ -205,7 +205,7 @@ enabled = false
 enabled = false
 ```
 
-The `"TBD (…)"` strings are placeholders in this specification. The shipped file contains real values once [OQ-14](open-questions.md#oq-14) and [OQ-11](open-questions.md#oq-11) are resolved.
+The `"TBD (…)"` strings are placeholders in this specification. The shipped file contains real values once [OQ-14](open-questions.md#oq-14) is resolved. Retention defaults are set by [OQ-11](open-questions.md#oq-11). Duration strings use explicit units (`d` for days); `"30d"` is used instead of a month unit so the value is unambiguous.
 
 ## Validation
 
@@ -225,7 +225,6 @@ A **Proposed** CLI command (`tokenmenoi config validate`) runs the same validati
 - [OQ-01](open-questions.md#oq-01) — transport defaults.
 - [OQ-05](open-questions.md#oq-05) — estimator strategies.
 - [OQ-10](open-questions.md#oq-10) — authentication scheme.
-- [OQ-11](open-questions.md#oq-11) — retention defaults.
 - [OQ-14](open-questions.md#oq-14) — numeric limits.
 
 ## Traceability

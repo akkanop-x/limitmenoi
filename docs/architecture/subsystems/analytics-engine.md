@@ -95,7 +95,7 @@ pub trait AnalyticsEngine {
 
 ## Crate & Module Location
 
-**Unassigned** — the proposed repository tree has no analytics module. See [OQ-03](../open-questions.md#oq-03).
+`tokenmenoi-core`, module `analytics/` ([OQ-03](../open-questions.md#oq-03)): event aggregation and report building, with no I/O. Aggregates are persisted by `tokenmenoi-storage`. `tokenmenoi-runtime` subscribes to the event channel and passes events to this module.
 
 ## Configuration
 
@@ -121,8 +121,7 @@ Phase 5 — Analytics and Release: "Implement token usage analytics and optimiza
 
 ## Open Questions
 
-- [OQ-03](../open-questions.md#oq-03) — crate home.
-- [OQ-11](../open-questions.md#oq-11) — analytics retention.
+None open. Resolved decisions this document depends on: [OQ-03](../open-questions.md#oq-03) (crate home), [OQ-11](../open-questions.md#oq-11) (analytics retention `"30d"`).
 
 ## Traceability
 

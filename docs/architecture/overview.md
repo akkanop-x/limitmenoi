@@ -207,7 +207,7 @@ sequenceDiagram
 
 ## Open Questions
 
-None specific to this overview. All architecture-level open questions are tracked in [open-questions.md](open-questions.md), notably [OQ-01](open-questions.md#oq-01) (transport), [OQ-03](open-questions.md#oq-03) (Analytics crate home), and [OQ-04](open-questions.md#oq-04) (pipeline ownership).
+None specific to this overview. All architecture-level open questions are tracked in [open-questions.md](open-questions.md), notably [OQ-01](open-questions.md#oq-01) (transport).
 
 ## Traceability
 

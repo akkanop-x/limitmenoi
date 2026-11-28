@@ -157,7 +157,7 @@ Agents must not introduce designs that violate the README's principles and non-g
 - **Not** an LLM host, a mandatory API gateway, a multi-agent orchestrator, or a replacement for coding agents.
 - **Never blindly delete conversation history.**
 - **Independent core:** `tokenmenoi-core` must not depend on agent-specific adapter code.
-- **Tech stack:** Rust, Tokio, Serde, Clap, Axum, SQLite (Rusqlite or SQLx — not yet decided), TOML, Tracing. Adding a new major dependency requires a justification in the PR.
+- **Tech stack:** Rust, Tokio, Serde, Clap, Axum, SQLite via Rusqlite (decided in [OQ-02](docs/architecture/open-questions.md#oq-02)), TOML, Tracing. Adding a new major dependency requires a justification in the PR.
 - Unresolved decisions are tracked in [docs/architecture/open-questions.md](docs/architecture/open-questions.md). Resolve one there (and in the PR) before you depend on the answer.
 
 ---

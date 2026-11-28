@@ -141,7 +141,7 @@ The thresholds are measured with the [benchmarks](../benchmarks/metrics.md) (Mem
 
 - **What is stored:** see the table in [Session Manager — Ownership Boundary](subsystems/session-manager.md#ownership-boundary).
 - **Where:** `storage.data_dir` (a platform-specific user data directory) with owner-only permissions.
-- **Retention:** `session.retention`, `analytics.retention` ([OQ-11](open-questions.md#oq-11)).
+- **Retention:** `session.retention` (default `"7d"`), `analytics.retention` (default `"30d"`) ([OQ-11](open-questions.md#oq-11)). Expired records are purged at service start and periodically.
 - **Purge (Proposed CLI):** `tokenmenoi data purge [--session <id> | --before <date> | --all]`.
 - **Inspect (Proposed CLI):** `tokenmenoi data show` lists what is stored, without content.
 
@@ -152,7 +152,6 @@ Basic optimization performs no network requests of any kind (Design Philosophy #
 ## Open Questions
 
 - [OQ-10](open-questions.md#oq-10) — authentication scheme.
-- [OQ-11](open-questions.md#oq-11) — retention defaults.
 - [OQ-14](open-questions.md#oq-14) — numeric limits.
 - A `SECURITY.md` vulnerability-reporting policy (listed in the README repository tree) is to be written before the first public release.
 
