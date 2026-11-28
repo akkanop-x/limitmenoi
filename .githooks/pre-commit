@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# TokenMeNoi pre-commit hook. Enable with: git config core.hooksPath .githooks
+# Enforces AGENTS.md §2 (branch rules) and §3 (checks must pass).
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+echo "pre-commit: branch check"
+# Empty commit range: only the branch name is checked here; commit-msg checks the subject.
+bash scripts/check-git.sh "$branch" HEAD HEAD || {
+  echo "pre-commit: create a branch first: git switch -c <type>/<description>" >&2
+  exit 1
+}
+
+echo "pre-commit: docs check"
+bash scripts/check-docs.sh || exit 1
+
+if [ -f Cargo.toml ]; then
+  echo "pre-commit: cargo fmt"
+  cargo fmt --all -- --check || exit 1
+  echo "pre-commit: cargo clippy"
+  cargo clippy --workspace --all-targets -- -D warnings || exit 1
+  echo "pre-commit: cargo test"
+  cargo test --workspace || exit 1
+fi

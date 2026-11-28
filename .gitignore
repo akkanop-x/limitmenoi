@@ -1,0 +1,15 @@
+# Rust
+/target/
+
+# Local secrets and data
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+
+# Agent / editor scratch
+.serena/
+.superpowers/
+.idea/
+.vscode/
