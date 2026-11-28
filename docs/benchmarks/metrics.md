@@ -33,7 +33,7 @@ Pass criteria are **not** set in this document. Each is "TBD — set after basel
 
 ## Processing Latency
 
-- **Definition:** time added by TokenMeNoi to deliver one item.
+- **Definition:** time added by LimitMeNoi to deliver one item.
 - **Formula:** distribution (p50, p95, p99, max) of per-item latency, (a) inside the pipeline, total and per stage, and (b) end-to-end through each transport.
 - **Measurement method:** warm-up iterations discarded; measured separately from token runs (Benchmarking Principle #4).
 - **Unit:** time per item.

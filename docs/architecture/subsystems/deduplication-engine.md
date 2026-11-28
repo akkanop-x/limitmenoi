@@ -72,7 +72,7 @@ Normalization is used **only for comparison**. The first occurrence is always de
 1. **No silent loss:** a removed duplicate is replaced by a marker, for example `[duplicate of earlier output: <ref>]` or `[line repeated N times]`.
 2. Protected spans are never deduplicated away. These are computed at Policy Resolve, before Dedup, and include the [Rule Engine](rule-engine.md)'s protection rules (errors, paths, test failures). Normalized matching never merges two units that contain distinct protected spans, so two error lines that differ only in an address or timestamp are both kept.
 3. A hash match is always confirmed by full comparison.
-4. Session-scope dedup only refers back to content TokenMeNoi itself delivered in that session. It never assumes what the agent still holds in its own history.
+4. Session-scope dedup only refers back to content LimitMeNoi itself delivered in that session. It never assumes what the agent still holds in its own history.
 
 ## Proposed Interface
 
@@ -91,7 +91,7 @@ pub trait Deduplicator {
 
 ## Crate & Module Location
 
-`tokenmenoi-engine/src/dedup/`. The session fingerprint index is persisted through `tokenmenoi-storage` when session scope is enabled.
+`limitmenoi-engine/src/dedup/`. The session fingerprint index is persisted through `limitmenoi-storage` when session scope is enabled.
 
 ## Configuration
 

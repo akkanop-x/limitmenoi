@@ -8,7 +8,7 @@
 
 ## Why Adapters
 
-README: "Integration capabilities will depend on the interfaces exposed by each agent. Because not every agent provides access to the same internal context or lifecycle events, TokenMeNoi uses agent-specific adapters rather than assuming universal compatibility."
+README: "Integration capabilities will depend on the interfaces exposed by each agent. Because not every agent provides access to the same internal context or lifecycle events, LimitMeNoi uses agent-specific adapters rather than assuming universal compatibility."
 
 An adapter translates one agent's integration mechanism (plugin API, hooks, wrapper, or other supported interface) into a common, agent-neutral event model. The core never contains agent-specific logic (Design Philosophy #3, "Independent Core").
 
@@ -16,9 +16,9 @@ An adapter translates one agent's integration mechanism (plugin API, hooks, wrap
 
 1. Receive data from the agent through that agent's **supported** mechanism only.
 2. Convert it to `AgentEvent`s with correct `ContentKind` and metadata.
-3. Send events to the TokenMeNoi runtime over the [local protocol](communication-protocol.md).
+3. Send events to the LimitMeNoi runtime over the [local protocol](communication-protocol.md).
 4. Deliver the optimized (or original) content back to the agent, when the agent's mechanism allows modification.
-5. **Fail open:** if TokenMeNoi is unavailable, slow, or returns an error, the agent proceeds with its original data.
+5. **Fail open:** if LimitMeNoi is unavailable, slow, or returns an error, the agent proceeds with its original data.
 
 An adapter must never modify agent configuration, memory, or conversation history beyond what the agent's own integration mechanism explicitly offers, and never in a way that deletes history.
 
@@ -31,7 +31,7 @@ Agents differ, so each adapter declares what it can do. The runtime and core ada
 | Capability | Meaning | If false |
 |---|---|---|
 | `tool_output` | The adapter can see tool/command output before the agent's model does | No output optimization for this agent; analytics only |
-| `can_modify_output` | The adapter can replace that output with an optimized version | Observation-only mode: TokenMeNoi measures potential savings (estimated) but changes nothing |
+| `can_modify_output` | The adapter can replace that output with an optimized version | Observation-only mode: LimitMeNoi measures potential savings (estimated) but changes nothing |
 | `context_access` | The adapter can share context snapshots the agent exposes | Context Engine works from tool outputs only |
 | `session_events` | The adapter receives session start/end events | Sessions are inferred from the first item and idle timeout |
 | `provider_usage` | The adapter can relay provider-reported token usage | Only estimates are shown |
@@ -78,7 +78,7 @@ pub trait AgentAdapter: Send + Sync {
 sequenceDiagram
     participant Ag as Agent
     participant Ad as Adapter
-    participant Rt as TokenMeNoi Runtime
+    participant Rt as LimitMeNoi Runtime
     Ad->>Rt: register(name, version, capabilities)
     Rt-->>Ad: handshake(protocol version, policy level, auth ok)
     Ag->>Ad: session begins (agent mechanism)
@@ -102,7 +102,7 @@ sequenceDiagram
 |---|---|
 | `register` | Adapter announces name, version, capabilities |
 | `handshake` | Runtime confirms protocol version, authentication, effective policy level |
-| `session_start` | Create or resume a TokenMeNoi session ([Session Manager](../architecture/subsystems/session-manager.md)) |
+| `session_start` | Create or resume a LimitMeNoi session ([Session Manager](../architecture/subsystems/session-manager.md)) |
 | `tool_output` | Optimize one tool/command output |
 | `context_snapshot` | Optimize or analyze shared context |
 | `session_end` | Close the session; triggers retention bookkeeping |
@@ -117,7 +117,7 @@ sequenceDiagram
 | Runtime returns `PassThrough` or an error | Pass the original through |
 | Response fails schema validation | Pass the original through |
 
-The agent must never wait indefinitely or fail because of TokenMeNoi (README non-goal: "A mandatory API gateway").
+The agent must never wait indefinitely or fail because of LimitMeNoi (README non-goal: "A mandatory API gateway").
 
 ## Markers Returned to the Agent
 
@@ -153,7 +153,7 @@ These tests feed the **Integration Reliability** metric ([metrics.md](../benchma
 | Section in this doc | README section |
 |---|---|
 | Why Adapters | [Integration Strategy](../../README.md#integration-strategy), [Architecture](../../README.md#architecture) |
-| Responsibilities, Fail-Open Contract | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not), [Design Philosophy](../../README.md#design-philosophy) #2, #3 |
+| Responsibilities, Fail-Open Contract | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not), [Design Philosophy](../../README.md#design-philosophy) #2, #3 |
 | Capability Negotiation | [Integration Strategy](../../README.md#integration-strategy) |
 | Lifecycle | [Integration Strategy](../../README.md#integration-strategy), [8. Session Manager](../../README.md#8-session-manager) |
 | Testing an Adapter | [Planned Measurements](../../README.md#planned-measurements) (Integration Reliability), [Development Roadmap](../../README.md#development-roadmap) Phase 3 |

@@ -1,6 +1,6 @@
 <div align="center">
 
-# TokenMeNoi
+# LimitMeNoi
 
 **Intelligent Token & Context Optimization for AI Coding Agents**
 
@@ -38,16 +38,16 @@ An independent, Rust-powered background service designed to reduce unnecessary t
 
 ## Overview
 
-**TokenMeNoi** is an open-source project focused on making AI-assisted software development more efficient by reducing unnecessary token consumption.
+**LimitMeNoi** is an open-source project focused on making AI-assisted software development more efficient by reducing unnecessary token consumption.
 
 Modern AI coding agents process large amounts of information, including terminal outputs, command results, file contents, conversation history, and contextual data. Much of this information can be repetitive, irrelevant, or unnecessarily verbose.
 
-TokenMeNoi aims to address this problem through an independent optimization engine built entirely in Rust. Rather than replacing existing AI coding agents or introducing another AI orchestration framework, TokenMeNoi is designed to operate as a **Standalone Background Service** that integrates seamlessly with different coding agents.
+LimitMeNoi aims to address this problem through an independent optimization engine built entirely in Rust. Rather than replacing existing AI coding agents or introducing another AI orchestration framework, LimitMeNoi is designed to operate as a **Standalone Background Service** that integrates seamlessly with different coding agents.
 
 Its primary goal is to help developers use AI coding tools more efficiently without compromising the accuracy or reliability of their development workflows.
 
 > **Project Status: Planning / Pre-development**  
-> TokenMeNoi is currently in the architecture and design stage. Implementation, integrations, and performance benchmarks have not yet been completed.
+> LimitMeNoi is currently in the architecture and design stage. Implementation, integrations, and performance benchmarks have not yet been completed.
 
 ---
 
@@ -62,13 +62,13 @@ AI coding agents have become essential tools for modern software development. Ho
 - **Limited Visibility:** Developers may not have a clear understanding of where token consumption originates.
 - **Increasing Usage Costs:** Unnecessary token consumption can increase the cost of AI-assisted development.
 
-Existing solutions often focus on individual tools or specific coding-agent environments. TokenMeNoi aims to provide an independent optimization layer that can work across different AI coding agents.
+Existing solutions often focus on individual tools or specific coding-agent environments. LimitMeNoi aims to provide an independent optimization layer that can work across different AI coding agents.
 
 ---
 
 ## Project Goals
 
-TokenMeNoi is designed around the following principles:
+LimitMeNoi is designed around the following principles:
 
 | Principle | Description |
 |---|---|
@@ -81,9 +81,9 @@ TokenMeNoi is designed around the following principles:
 | **Measurable** | Provide metrics to evaluate token reduction and optimization quality. |
 | **Extensible** | Allow new integrations and optimization modules to be added independently. |
 
-### What TokenMeNoi Is Not
+### What LimitMeNoi Is Not
 
-TokenMeNoi is **not** intended to be:
+LimitMeNoi is **not** intended to be:
 
 - A replacement for AI coding agents.
 - A model provider or LLM hosting platform.
@@ -98,7 +98,7 @@ Its purpose is to optimize the information flowing through AI coding workflows.
 
 ## Architecture
 
-TokenMeNoi will use a modular architecture with a standalone background service at its core.
+LimitMeNoi will use a modular architecture with a standalone background service at its core.
 
 ```text
                  AI CODING AGENTS
@@ -107,7 +107,7 @@ TokenMeNoi will use a modular architecture with a standalone background service 
     └─────────────┴──────┬──────┴─────────────┘
                          │
                          ▼
-               TOKENMENOI INTERFACE
+               LIMITMENOI INTERFACE
             ┌─────────────────────────┐
             │     Agent Adapters      │
             │     Local API           │
@@ -115,7 +115,7 @@ TokenMeNoi will use a modular architecture with a standalone background service 
             └────────────┬────────────┘
                          │
                          ▼
-                  TOKENMENOI CORE
+                  LIMITMENOI CORE
             ┌─────────────────────────┐
             │     Context Engine      │
             │     Output Engine       │
@@ -138,7 +138,7 @@ TokenMeNoi will use a modular architecture with a standalone background service 
 
 The architecture is designed to separate the optimization engine from agent-specific integration logic. This allows the core system to evolve independently while new adapters provide compatibility with additional coding agents.
 
-### 1. TokenMeNoi Core
+### 1. LimitMeNoi Core
 
 The Core is responsible for coordinating optimization operations, managing policies, and processing incoming data.
 
@@ -226,7 +226,7 @@ The Analytics Engine provides visibility into optimization performance.
 
 ## Integration Strategy
 
-TokenMeNoi is designed as an independent background service rather than an extension tied to one coding agent. The integration layer will provide adapters for supported environments.
+LimitMeNoi is designed as an independent background service rather than an extension tied to one coding agent. The integration layer will provide adapters for supported environments.
 
 ### Planned Integrations
 
@@ -237,7 +237,7 @@ TokenMeNoi is designed as an independent background service rather than an exten
 | **Codex CLI** | Supported hooks and integration mechanisms |
 | **Other Agents** | Custom adapter interface |
 
-Integration capabilities will depend on the interfaces exposed by each agent. Because not every agent provides access to the same internal context or lifecycle events, TokenMeNoi uses agent-specific adapters rather than assuming universal compatibility.
+Integration capabilities will depend on the interfaces exposed by each agent. Because not every agent provides access to the same internal context or lifecycle events, LimitMeNoi uses agent-specific adapters rather than assuming universal compatibility.
 
 ### Communication
 
@@ -254,7 +254,7 @@ The final protocol and transport strategy will be determined during implementati
 
 ## Technology Stack
 
-TokenMeNoi will primarily be developed using Rust.
+LimitMeNoi will primarily be developed using Rust.
 
 | Component | Planned Technology |
 |---|---|
@@ -270,7 +270,7 @@ TokenMeNoi will primarily be developed using Rust.
 | **Testing** | Rust Test Framework |
 | **Communication** | HTTP / Local IPC |
 
-These are planned implementation choices and may change based on technical evaluation. TokenMeNoi will avoid depending on an existing AI agent framework or forking an existing token optimization project, though foundational libraries may be used where appropriate.
+These are planned implementation choices and may change based on technical evaluation. LimitMeNoi will avoid depending on an existing AI agent framework or forking an existing token optimization project, though foundational libraries may be used where appropriate.
 
 ---
 
@@ -279,7 +279,7 @@ These are planned implementation choices and may change based on technical evalu
 The proposed repository structure follows a modular Rust workspace design:
 
 ```text
-TokenMeNoi/
+LimitMeNoi/
 ├── Cargo.toml
 ├── Cargo.lock
 ├── README.md
@@ -289,7 +289,7 @@ TokenMeNoi/
 ├── config/
 │   └── default.toml
 ├── crates/
-│   ├── tokenmenoi-core/
+│   ├── limitmenoi-core/
 │   │   ├── src/
 │   │   │   ├── analytics/
 │   │   │   ├── context/
@@ -298,7 +298,7 @@ TokenMeNoi/
 │   │   │   ├── session/
 │   │   │   └── lib.rs
 │   │   └── Cargo.toml
-│   ├── tokenmenoi-engine/
+│   ├── limitmenoi-engine/
 │   │   ├── src/
 │   │   │   ├── optimizer/
 │   │   │   ├── dedup/
@@ -306,27 +306,27 @@ TokenMeNoi/
 │   │   │   ├── output/
 │   │   │   └── lib.rs
 │   │   └── Cargo.toml
-│   ├── tokenmenoi-adapters/
+│   ├── limitmenoi-adapters/
 │   │   ├── src/
 │   │   │   ├── opencode/
 │   │   │   ├── claude_code/
 │   │   │   ├── codex/
 │   │   │   └── lib.rs
 │   │   └── Cargo.toml
-│   ├── tokenmenoi-runtime/
+│   ├── limitmenoi-runtime/
 │   │   ├── src/
 │   │   │   ├── api/
 │   │   │   ├── hooks/
 │   │   │   ├── ipc/
 │   │   │   └── lib.rs
 │   │   └── Cargo.toml
-│   ├── tokenmenoi-storage/
+│   ├── limitmenoi-storage/
 │   │   ├── src/
 │   │   │   ├── database/
 │   │   │   ├── filesystem/
 │   │   │   └── lib.rs
 │   │   └── Cargo.toml
-│   └── tokenmenoi-cli/
+│   └── limitmenoi-cli/
 │       ├── src/
 │       │   └── main.rs
 │       └── Cargo.toml
@@ -344,7 +344,7 @@ TokenMeNoi/
 
 ## Development Roadmap
 
-TokenMeNoi will be developed incrementally, prioritizing a reliable optimization core before expanding integrations. All roadmap items are currently planned and have not yet been completed.
+LimitMeNoi will be developed incrementally, prioritizing a reliable optimization core before expanding integrations. All roadmap items are currently planned and have not yet been completed.
 
 ### Phase 1 — Foundation
 - [ ] Initialize Rust workspace and establish core module boundaries
@@ -382,7 +382,7 @@ TokenMeNoi will be developed incrementally, prioritizing a reliable optimization
 
 ## Performance and Benchmarking
 
-Performance and optimization quality are core development priorities. TokenMeNoi will use reproducible benchmarks to evaluate both efficiency and correctness.
+Performance and optimization quality are core development priorities. LimitMeNoi will use reproducible benchmarks to evaluate both efficiency and correctness.
 
 ### Planned Measurements
 
@@ -404,13 +404,13 @@ Performance and optimization quality are core development priorities. TokenMeNoi
 5. Verify that important errors and technical details remain intact.
 6. Publish benchmark methodology and test datasets where possible.
 
-TokenMeNoi will not claim specific token savings until reproducible measurements are available.
+LimitMeNoi will not claim specific token savings until reproducible measurements are available.
 
 ---
 
 ## Security and Privacy
 
-TokenMeNoi is intended to operate locally by default.
+LimitMeNoi is intended to operate locally by default.
 
 - No mandatory cloud processing or external LLM API calls.
 - Local-only service communication by default (no network-accessible API without explicit user configuration).
@@ -434,7 +434,7 @@ TokenMeNoi is intended to operate locally by default.
 
 ## Contributing
 
-TokenMeNoi is intended to be developed as an open-source project. Contributions may include:
+LimitMeNoi is intended to be developed as an open-source project. Contributions may include:
 
 - Rust development and optimization algorithms
 - Architecture and security reviews
@@ -450,7 +450,7 @@ As the project is currently in the planning stage, contribution guidelines and d
 
 **Current Stage:** Planning / Pre-development
 
-TokenMeNoi is currently focused on architecture design, technical specifications, and implementation planning. There are currently no published performance benchmarks, production releases, or verified usage statistics. The roadmap represents intended development goals rather than completed capabilities.
+LimitMeNoi is currently focused on architecture design, technical specifications, and implementation planning. There are currently no published performance benchmarks, production releases, or verified usage statistics. The roadmap represents intended development goals rather than completed capabilities.
 
 ---
 
@@ -462,13 +462,13 @@ The project license has not yet been finalized. A suitable open-source license w
 
 ## Vision
 
-TokenMeNoi aims to make AI-assisted software development more efficient by addressing unnecessary token consumption at the infrastructure level. Instead of asking developers to change how they work, TokenMeNoi aims to improve how information is processed and delivered within their existing AI coding workflows.
+LimitMeNoi aims to make AI-assisted software development more efficient by addressing unnecessary token consumption at the infrastructure level. Instead of asking developers to change how they work, LimitMeNoi aims to improve how information is processed and delivered within their existing AI coding workflows.
 
 *Less waste. Better context. More efficient development.*
 
 ---
 
 <div align="center">
-  <strong>TokenMeNoi</strong><br/>
+  <strong>LimitMeNoi</strong><br/>
   <em>Optimize context. Reduce waste. Build more.</em>
 </div>

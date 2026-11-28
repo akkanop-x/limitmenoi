@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TokenMeNoi commit-msg hook. Enable with: git config core.hooksPath .githooks
+# LimitMeNoi commit-msg hook. Enable with: git config core.hooksPath .githooks
 # Enforces Conventional Commits subjects (AGENTS.md §2.2).
 set -u
 export LC_ALL=C

@@ -8,7 +8,7 @@
 
 ## Purpose & Scope
 
-TokenMeNoi is an open-source optimization engine, built entirely in Rust, that reduces unnecessary token consumption in AI-assisted software development. It operates as a **Standalone Background Service** that integrates with different AI coding agents. It does not replace them and it is not another AI orchestration framework.
+LimitMeNoi is an open-source optimization engine, built entirely in Rust, that reduces unnecessary token consumption in AI-assisted software development. It operates as a **Standalone Background Service** that integrates with different AI coding agents. It does not replace them and it is not another AI orchestration framework.
 
 The service optimizes the information that flows through AI coding workflows: terminal outputs, command results, file contents, conversation-related context, and other contextual data. Its primary goal is efficiency **without compromising the accuracy or reliability** of development workflows.
 
@@ -53,13 +53,13 @@ The six items of the README "Design Philosophy" govern every trade-off in these 
 
 ## Non-Goals
 
-TokenMeNoi is **not** intended to be (README "What TokenMeNoi Is Not"):
+LimitMeNoi is **not** intended to be (README "What LimitMeNoi Is Not"):
 
 | Non-goal | Design consequence |
 |---|---|
-| A replacement for AI coding agents. | TokenMeNoi only sits beside agents through adapters. It never drives the agent's reasoning or tool selection. |
+| A replacement for AI coding agents. | LimitMeNoi only sits beside agents through adapters. It never drives the agent's reasoning or tool selection. |
 | A model provider or LLM hosting platform. | No model weights, inference runtime, or completion API exist anywhere in the design. |
-| A mandatory API gateway. | Agents are never required to route model traffic through TokenMeNoi. If the service is absent or fails, the agent works as before (fail-open). |
+| A mandatory API gateway. | Agents are never required to route model traffic through LimitMeNoi. If the service is absent or fails, the agent works as before (fail-open). |
 | A multi-agent orchestration framework. | There is no scheduling, delegation, or coordination between agents. |
 | A service that blindly deletes conversation history. | The [Session Manager](subsystems/session-manager.md) never takes ownership of, or directly modifies, an agent's complete internal conversation history. Reductions are rule-based, policy-bounded, and reversible at the source. |
 | A system that guarantees a fixed percentage of token savings. | Every document reports savings only as measured, labelled estimates. No target figures are published. |
@@ -75,7 +75,7 @@ The README architecture diagram, reproduced exactly:
     └─────────────┴──────┬──────┴─────────────┘
                          │
                          ▼
-               TOKENMENOI INTERFACE
+               LIMITMENOI INTERFACE
             ┌─────────────────────────┐
             │     Agent Adapters      │
             │     Local API           │
@@ -83,7 +83,7 @@ The README architecture diagram, reproduced exactly:
             └────────────┬────────────┘
                          │
                          ▼
-                  TOKENMENOI CORE
+                  LIMITMENOI CORE
             ┌─────────────────────────┐
             │     Context Engine      │
             │     Output Engine       │
@@ -114,12 +114,12 @@ flowchart TD
         CC[Claude Code]
         OT[Other agents]
     end
-    subgraph Interface["TokenMeNoi Interface"]
+    subgraph Interface["LimitMeNoi Interface"]
         AD[Agent Adapters]
         API[Local API]
         HK[Hooks / IPC]
     end
-    subgraph Core["TokenMeNoi Core"]
+    subgraph Core["LimitMeNoi Core"]
         CE[Context Engine]
         OE[Output Engine]
         RE[Rule Engine]
@@ -146,7 +146,7 @@ The architecture separates the optimization engine from agent-specific integrati
 | # | Stage | Owner |
 |---|---|---|
 | 1 | **Adapter Ingress** — the agent integration delivers content (for example a tool output) | [Adapter](../integrations/adapter-interface.md) / runtime |
-| 2 | **Session Resolve** — find or create the TokenMeNoi session record | [Session Manager](subsystems/session-manager.md) |
+| 2 | **Session Resolve** — find or create the LimitMeNoi session record | [Session Manager](subsystems/session-manager.md) |
 | 3 | **Policy Resolve** — determine the level (`Safe` / `Balanced` / `Advanced`), exclusions, and protections, including running the Rule Engine's protection rules on the original text so that every later stage receives the protected spans | [Policy Engine](subsystems/policy-engine.md), [Rule Engine](subsystems/rule-engine.md) |
 | 4 | **Token Estimate (original)** | [Token Estimator](subsystems/token-estimator.md) |
 | 5 | **Dedup** — exact, normalized, and hash-based duplicate detection | [Deduplication Engine](subsystems/deduplication-engine.md) |
@@ -162,7 +162,7 @@ The [Core](subsystems/core.md) orchestrates the stages. A stage may be a no-op f
 sequenceDiagram
     participant Agent as AI Coding Agent
     participant Adapter as Agent Adapter
-    participant Core as TokenMeNoi Core
+    participant Core as LimitMeNoi Core
     participant Store as Storage (SQLite / FS)
     Agent->>Adapter: tool output / context (agent-specific mechanism)
     Adapter->>Core: Adapter Ingress (ContentItem)
@@ -186,7 +186,7 @@ sequenceDiagram
 
 | # | Subsystem | Responsibility (README) | Spec |
 |---|---|---|---|
-| 1 | TokenMeNoi Core | Coordinates optimization operations, manages policies, processes incoming data. | [core.md](subsystems/core.md) |
+| 1 | LimitMeNoi Core | Coordinates optimization operations, manages policies, processes incoming data. | [core.md](subsystems/core.md) |
 | 2 | Context Engine | Manages contextual information; prioritizes correctness over aggressive reduction. | [context-engine.md](subsystems/context-engine.md) |
 | 3 | Output Engine | Reduces unnecessary information generated by development tools while preserving useful details. | [output-engine.md](subsystems/output-engine.md) |
 | 4 | Token Estimator | Approximate measurement of token consumption, distinguished from provider-reported usage. | [token-estimator.md](subsystems/token-estimator.md) |
@@ -216,8 +216,8 @@ None specific to this overview. All architecture-level open questions are tracke
 | Purpose & Scope | [Overview](../../README.md#overview), [Vision](../../README.md#vision) |
 | Problem Statement | [The Problem](../../README.md#the-problem) |
 | Design Principles | [Project Goals](../../README.md#project-goals), [Design Philosophy](../../README.md#design-philosophy) |
-| Non-Goals | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not) |
+| Non-Goals | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not) |
 | System Context Diagram | [Architecture](../../README.md#architecture) |
 | Data Flow (Proposed) | [Architecture](../../README.md#architecture) (subsystems 1–9); stage order is Proposed |
-| Subsystem Map | [Architecture §1–§9](../../README.md#1-tokenmenoi-core) |
+| Subsystem Map | [Architecture §1–§9](../../README.md#1-limitmenoi-core) |
 | Cross-Cutting Concerns | [Repository Structure](../../README.md#repository-structure), [Security and Privacy](../../README.md#security-and-privacy) |

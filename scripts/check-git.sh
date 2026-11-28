@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TokenMeNoi Git workflow checks (AGENTS.md §2).
+# LimitMeNoi Git workflow checks (AGENTS.md §2).
 # Usage: bash scripts/check-git.sh <branch-name> <base-ref> [head-ref]
 #   e.g. bash scripts/check-git.sh "$(git branch --show-current)" main
 # Checks:

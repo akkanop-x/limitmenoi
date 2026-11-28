@@ -10,7 +10,7 @@
 
 README: the Session Manager "maintains optimization-related session state **without assuming ownership or direct modification of an agent's complete internal conversation history**."
 
-A TokenMeNoi *session* is TokenMeNoi's own record of the optimization work it did alongside one agent session. It is not a copy of, or a replacement for, the agent's conversation.
+A LimitMeNoi *session* is LimitMeNoi's own record of the optimization work it did alongside one agent session. It is not a copy of, or a replacement for, the agent's conversation.
 
 | The Session Manager stores | The Session Manager never stores or touches |
 |---|---|
@@ -70,7 +70,7 @@ On service restart, active sessions are reloaded from SQLite as `Dormant` and re
 
 ## Context Handoff Metadata
 
-The `HandoffPackage` is assembled with the [Context Engine](context-engine.md) from stored metadata: unresolved errors, key file paths, latest test status, and an optimization summary (estimated tokens, labelled). By default, `ErrorRef` is a reference (item ID, span offsets, fingerprint), not error text. The package can show the error text only while the content is still available in the running session, or when `storage.persist_content = true`. It is offered to the user or agent through the adapter or CLI. TokenMeNoi never injects it into an agent's history by itself.
+The `HandoffPackage` is assembled with the [Context Engine](context-engine.md) from stored metadata: unresolved errors, key file paths, latest test status, and an optimization summary (estimated tokens, labelled). By default, `ErrorRef` is a reference (item ID, span offsets, fingerprint), not error text. The package can show the error text only while the content is still available in the running session, or when `storage.persist_content = true`. It is offered to the user or agent through the adapter or CLI. LimitMeNoi never injects it into an agent's history by itself.
 
 ## Behavior by Policy Level
 
@@ -116,7 +116,7 @@ pub trait SessionManager {
 
 ## Crate & Module Location
 
-`tokenmenoi-core/src/session/` (logic). Persistence is in `tokenmenoi-storage/src/database/` (SQLite).
+`limitmenoi-core/src/session/` (logic). Persistence is in `limitmenoi-storage/src/database/` (SQLite).
 
 ## Configuration
 
@@ -156,7 +156,7 @@ Resolved decisions this document depends on: [OQ-11](../open-questions.md#oq-11)
 
 | Section in this doc | README section |
 |---|---|
-| Ownership Boundary | [8. Session Manager](../../../README.md#8-session-manager), [What TokenMeNoi Is Not](../../../README.md#what-tokenmenoi-is-not) |
+| Ownership Boundary | [8. Session Manager](../../../README.md#8-session-manager), [What LimitMeNoi Is Not](../../../README.md#what-limitmenoi-is-not) |
 | Purpose, Responsibilities, Session Recovery, Context Handoff Metadata | [8. Session Manager](../../../README.md#8-session-manager) |
 | Preservation Invariants | [Security and Privacy](../../../README.md#security-and-privacy) |
 | Crate & Module Location | [Repository Structure](../../../README.md#repository-structure), [Technology Stack](../../../README.md#technology-stack) (SQLite) |

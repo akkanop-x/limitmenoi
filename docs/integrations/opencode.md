@@ -14,7 +14,7 @@ The adapter uses only interfaces that OpenCode officially supports. This documen
 
 ## Module
 
-`crates/tokenmenoi-adapters/src/opencode/`
+`crates/limitmenoi-adapters/src/opencode/`
 
 ## Expected Capabilities (to verify)
 
@@ -32,7 +32,7 @@ The adapter uses only interfaces that OpenCode officially supports. This documen
 sequenceDiagram
     participant OC as OpenCode
     participant P as OpenCode integration (plugin or supported interface)
-    participant Rt as TokenMeNoi Runtime
+    participant Rt as LimitMeNoi Runtime
     OC->>P: session start (if exposed)
     P->>Rt: SessionStart
     OC->>P: tool result (if exposed)
@@ -61,8 +61,8 @@ Installation steps for the OpenCode side depend on its plugin/integration mechan
 
 ## Limitations
 
-- TokenMeNoi will not read, modify, or delete OpenCode's internal conversation history.
-- If the integration surface does not allow modifying tool results, TokenMeNoi runs in observation-only mode: it reports estimated potential savings and changes nothing.
+- LimitMeNoi will not read, modify, or delete OpenCode's internal conversation history.
+- If the integration surface does not allow modifying tool results, LimitMeNoi runs in observation-only mode: it reports estimated potential savings and changes nothing.
 - All behavior is fail-open ([adapter-interface.md](adapter-interface.md#fail-open-contract)).
 
 ## Verification Checklist
@@ -89,5 +89,5 @@ Answer each item from OpenCode's official documentation before implementing:
 | Integration Direction | [Planned Integrations](../../README.md#planned-integrations) |
 | Module | [Repository Structure](../../README.md#repository-structure) (`opencode/`) |
 | Expected Capabilities, Verification Checklist | [Integration Strategy](../../README.md#integration-strategy) ("Integration capabilities will depend on the interfaces exposed by each agent") |
-| Limitations | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not), [8. Session Manager](../../README.md#8-session-manager) |
+| Limitations | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not), [8. Session Manager](../../README.md#8-session-manager) |
 | Roadmap | [Development Roadmap](../../README.md#development-roadmap) Phase 3 |

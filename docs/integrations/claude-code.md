@@ -14,7 +14,7 @@ The adapter uses only mechanisms that Claude Code officially supports. This docu
 
 ## Module
 
-`crates/tokenmenoi-adapters/src/claude_code/`
+`crates/limitmenoi-adapters/src/claude_code/`
 
 ## Expected Capabilities (to verify)
 
@@ -28,13 +28,13 @@ The adapter uses only mechanisms that Claude Code officially supports. This docu
 
 ## Integration Flow (Proposed)
 
-Hooks are typically short-lived processes started by the agent. **Proposed** shape: a small hook entrypoint binary (`tokenmenoi hook claude-code`, built from `tokenmenoi-runtime/src/hooks/`) forwards the hook payload to the long-running service and prints the response in the format the agent expects.
+Hooks are typically short-lived processes started by the agent. **Proposed** shape: a small hook entrypoint binary (`limitmenoi hook claude-code`, built from `limitmenoi-runtime/src/hooks/`) forwards the hook payload to the long-running service and prints the response in the format the agent expects.
 
 ```mermaid
 sequenceDiagram
     participant CC as Claude Code
-    participant H as Hook entrypoint (tokenmenoi hook claude-code)
-    participant Rt as TokenMeNoi Runtime
+    participant H as Hook entrypoint (limitmenoi hook claude-code)
+    participant Rt as LimitMeNoi Runtime
     CC->>H: hook event + payload (mechanism to verify)
     H->>Rt: AgentEvent over IPC / HTTP
     alt optimized within timeout
@@ -55,11 +55,11 @@ enabled = true
 # policy_level = "safe"
 ```
 
-Registering the hook in Claude Code's own configuration is done by the user, or by a **Proposed** helper command (`tokenmenoi install claude-code`) that shows the exact change and asks for confirmation before writing. The helper must never edit agent configuration silently.
+Registering the hook in Claude Code's own configuration is done by the user, or by a **Proposed** helper command (`limitmenoi install claude-code`) that shows the exact change and asks for confirmation before writing. The helper must never edit agent configuration silently.
 
 ## Limitations
 
-- TokenMeNoi will not read, modify, or delete Claude Code's conversation history or memory files.
+- LimitMeNoi will not read, modify, or delete Claude Code's conversation history or memory files.
 - If hooks cannot alter tool output, the integration provides measurement only (estimated tokens, labelled).
 - All behavior is fail-open ([adapter-interface.md](adapter-interface.md#fail-open-contract)).
 
@@ -88,5 +88,5 @@ Answer each item from Claude Code's official documentation before implementing:
 | Module | [Repository Structure](../../README.md#repository-structure) (`claude_code/`, `runtime/src/hooks/`) |
 | Expected Capabilities, Verification Checklist | [Integration Strategy](../../README.md#integration-strategy) |
 | Integration Flow | [Architecture](../../README.md#architecture) (Hooks / IPC) |
-| Limitations | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not), [8. Session Manager](../../README.md#8-session-manager) |
+| Limitations | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not), [8. Session Manager](../../README.md#8-session-manager) |
 | Roadmap | [Development Roadmap](../../README.md#development-roadmap) Phase 3 |

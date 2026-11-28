@@ -6,7 +6,7 @@
 
 ---
 
-README: "TokenMeNoi will be developed incrementally, prioritizing a reliable optimization core before expanding integrations. All roadmap items are currently planned and have not yet been completed."
+README: "LimitMeNoi will be developed incrementally, prioritizing a reliable optimization core before expanding integrations. All roadmap items are currently planned and have not yet been completed."
 
 Every checklist item below is copied verbatim from the README and is **unchecked**. Under each item are the specifications that define it.
 

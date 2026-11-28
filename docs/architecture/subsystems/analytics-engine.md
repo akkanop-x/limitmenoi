@@ -41,7 +41,7 @@ Stage 9, **Analytics Record**. It consumes `CoreEvent`s and `OptimizationEvent`s
 | Operation counts | `operations` | Count of applied operations by rule ID / dedup method |
 | Pass-through count | `passed_through` | Items returned unchanged, by reason (excluded, error, timeout, too large) |
 
-**Provider-reported tokens** are not computed by TokenMeNoi. If an adapter supplies them, they are stored in separate `provider_*` fields and shown in a separate column, never merged with `est_*` values ([Token Estimator](token-estimator.md#estimated-vs-provider-reported-tokens)).
+**Provider-reported tokens** are not computed by LimitMeNoi. If an adapter supplies them, they are stored in separate `provider_*` fields and shown in a separate column, never merged with `est_*` values ([Token Estimator](token-estimator.md#estimated-vs-provider-reported-tokens)).
 
 Aggregation dimensions (Proposed): session, adapter/agent, content kind, policy level, rule, time window.
 
@@ -54,8 +54,8 @@ Aggregation dimensions (Proposed): session, adapter/agent, content kind, policy 
 
 ## Reports (Proposed)
 
-- `tokenmenoi report` — summary per session or time window: items, bytes, estimated tokens before/after, reduction ratio, latency distribution, top rules by effect.
-- `tokenmenoi report --format json` — machine-readable output.
+- `limitmenoi report` — summary per session or time window: items, bytes, estimated tokens before/after, reduction ratio, latency distribution, top rules by effect.
+- `limitmenoi report --format json` — machine-readable output.
 - Every report shows the estimation strategy and a line stating that token figures are estimates.
 
 ## Behavior by Policy Level
@@ -95,7 +95,7 @@ pub trait AnalyticsEngine {
 
 ## Crate & Module Location
 
-`tokenmenoi-core`, module `analytics/` ([OQ-03](../open-questions.md#oq-03)): event aggregation and report building, with no I/O. Aggregates are persisted by `tokenmenoi-storage`. `tokenmenoi-runtime` subscribes to the event channel and passes events to this module.
+`limitmenoi-core`, module `analytics/` ([OQ-03](../open-questions.md#oq-03)): event aggregation and report building, with no I/O. Aggregates are persisted by `limitmenoi-storage`. `limitmenoi-runtime` subscribes to the event channel and passes events to this module.
 
 ## Configuration
 

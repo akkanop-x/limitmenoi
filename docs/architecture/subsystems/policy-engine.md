@@ -48,7 +48,7 @@ Stage 3, **Policy Resolve**, before any transforming stage. During this stage it
 | `preserve-errors-and-paths` | always | always | always |
 | `preserve-test-failures` | always | always | always |
 
-**What `Advanced` is not:** it does **not** delete or rewrite an agent's conversation history, it does **not** call an LLM or any external service, and it does **not** override exclusions or protections. It only enables more aggressive *deterministic* reduction of content passing through TokenMeNoi, under policies the user defines. README non-goal: TokenMeNoi is not "a service that blindly deletes conversation history."
+**What `Advanced` is not:** it does **not** delete or rewrite an agent's conversation history, it does **not** call an LLM or any external service, and it does **not** override exclusions or protections. It only enables more aggressive *deterministic* reduction of content passing through LimitMeNoi, under policies the user defines. README non-goal: LimitMeNoi is not "a service that blindly deletes conversation history."
 
 The default level is **`Safe`**.
 
@@ -88,7 +88,7 @@ pub trait PolicyEngine {
 
 ## Crate & Module Location
 
-`tokenmenoi-core/src/policy/`.
+`limitmenoi-core/src/policy/`.
 
 ## Configuration
 
@@ -127,7 +127,7 @@ Phase 2 — Optimization Engine: "Implement configurable optimization rules and 
 |---|---|
 | Purpose, Responsibilities | [7. Policy Engine](../../../README.md#7-policy-engine), [Project Goals](../../../README.md#project-goals) (Policy Driven) |
 | Behavior by Policy Level | [7. Policy Engine](../../../README.md#7-policy-engine) (level table) |
-| What `Advanced` is not | [What TokenMeNoi Is Not](../../../README.md#what-tokenmenoi-is-not), [Project Goals](../../../README.md#project-goals) (No Mandatory LLM) |
+| What `Advanced` is not | [What LimitMeNoi Is Not](../../../README.md#what-limitmenoi-is-not), [Project Goals](../../../README.md#project-goals) (No Mandatory LLM) |
 | Exclusions & Protected Information | [7. Policy Engine](../../../README.md#7-policy-engine) |
 | Preservation Invariants | [Design Philosophy](../../../README.md#design-philosophy) #2 |
 | Roadmap Phase | [Development Roadmap](../../../README.md#development-roadmap) Phase 2 |

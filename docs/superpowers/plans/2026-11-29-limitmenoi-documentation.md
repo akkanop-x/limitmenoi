@@ -1,8 +1,8 @@
-# TokenMeNoi Technical Documentation Implementation Plan
+# LimitMeNoi Technical Documentation Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Produce a complete, README-grounded design documentation set under `docs/` (architecture, integrations, benchmarks, index and roadmap) for TokenMeNoi, which is in Planning / Pre-development.
+**Goal:** Produce a complete, README-grounded design documentation set under `docs/` (architecture, integrations, benchmarks, index and roadmap) for LimitMeNoi, which is in Planning / Pre-development.
 
 **Architecture:** 28 Markdown files in the three directories the README's repository tree already defines (`docs/architecture/`, `docs/integrations/`, `docs/benchmarks/`), plus `docs/README.md` (index) and `docs/roadmap.md`. Every file uses one shared template (status banner, body, Open Questions, Traceability table) so each claim can be traced to a README section. Content the README does not state is labelled **Proposed** or moved to `docs/architecture/open-questions.md`.
 
@@ -19,9 +19,9 @@ Every task's requirements include all of these:
 - **Traceability.** Every doc ends with `## Traceability`: a table `| Section in this doc | README section |` where the README sections are anchors such as `README.md#7-policy-engine`.
 - **Open Questions.** Every doc has `## Open Questions` (it may say "None beyond [open-questions.md](...)"). Every decision the README leaves open goes here and is mirrored in `docs/architecture/open-questions.md`.
 - **Labelling.** Any design detail not stated in the README (type names, config keys, endpoints, message shapes) is prefixed **Proposed:** or sits under a heading containing "(Proposed)". Rust snippets begin with `// Illustrative only — not a committed API.`
-- **No fabricated numbers.** No token-savings percentages, latency/memory/CPU targets, benchmark results, or usage statistics. Result tables are empty templates headed "No results yet". Quote the README: "TokenMeNoi will not claim specific token savings until reproducible measurements are available."
+- **No fabricated numbers.** No token-savings percentages, latency/memory/CPU targets, benchmark results, or usage statistics. Result tables are empty templates headed "No results yet". Quote the README: "LimitMeNoi will not claim specific token savings until reproducible measurements are available."
 - **Tokens.** Always distinguish *estimated tokens* (Token Estimator) from *provider-reported tokens*. Never sum or compare the two without labelling.
-- **Non-goals hold everywhere** (README "What TokenMeNoi Is Not"): no replacing agents, no model hosting, no mandatory API gateway, no multi-agent orchestration, no blind deletion of conversation history, no guaranteed savings percentage.
+- **Non-goals hold everywhere** (README "What LimitMeNoi Is Not"): no replacing agents, no model hosting, no mandatory API gateway, no multi-agent orchestration, no blind deletion of conversation history, no guaranteed savings percentage.
 - **No mandatory LLM.** No design may require an LLM or external API call. Semantic deduplication appears only as "may be explored in later development stages".
 - **Local-first defaults.** Local-only communication by default. A network-accessible API only with explicit user configuration. Sensitive command output is excluded from analytics and diagnostic logs by default.
 - **Tech stack.** Only README-listed technologies: Rust, Tokio, Serde, Clap, Axum, SQLite, "Rusqlite or SQLx" (undecided, never pick one), TOML, Tracing, Rust test framework, HTTP / Local IPC (named pipes, Unix domain sockets). The final transport "will be determined during implementation".
@@ -119,7 +119,7 @@ These failure modes are the most likely to mislead a reader. Each one has an exp
   1. *Purpose & Scope*: from README Overview. Standalone Background Service, not a replacement for agents.
   2. *Problem Statement*: the six problems from README "The Problem", one line each.
   3. *Design Principles*: the 8-principle table verbatim plus the 6 Design Philosophy items.
-  4. *Non-Goals*: the six "What TokenMeNoi Is Not" bullets verbatim, plus one sentence on how each constrains the design.
+  4. *Non-Goals*: the six "What LimitMeNoi Is Not" bullets verbatim, plus one sentence on how each constrains the design.
   5. *System Context Diagram*: the README ASCII diagram reproduced exactly, followed by a Mermaid `flowchart TD` with the same four layers (AI Coding Agents → Interface [Agent Adapters, Local API, Hooks/IPC] → Core [8 engines] → Storage & Runtime [SQLite, Filesystem, Local IPC]).
   6. *Data Flow (Proposed)*: a Mermaid `sequenceDiagram` of one tool-output optimization through the canonical stages above. The agent always receives either optimized content or the original (fail-open).
   7. *Subsystem Map*: a table of the 9 subsystems with a one-line responsibility (README wording) and a link to `subsystems/<name>.md`.
@@ -130,7 +130,7 @@ These failure modes are the most likely to mislead a reader. Each one has an exp
   - OQ-01 Final transport & protocol ("will be determined during implementation"). Phase 3.
   - OQ-02 Rusqlite vs SQLx. Phase 1.
   - OQ-03 Crate home for the Analytics Engine (absent from the proposed tree). Phase 1.
-  - OQ-04 Core "pipeline execution" vs `tokenmenoi-engine/src/optimizer/` ownership split. Phase 1.
+  - OQ-04 Core "pipeline execution" vs `limitmenoi-engine/src/optimizer/` ownership split. Phase 1.
   - OQ-05 Model-specific tokenizer availability and fallback strategy. Phase 2.
   - OQ-06 Semantic deduplication scope ("may be explored in later development stages"). Phase 4+.
   - OQ-07 OpenCode integration surface (plugin vs other interface). To verify against official docs. Phase 3.
@@ -158,13 +158,13 @@ These failure modes are the most likely to mislead a reader. Each one has an exp
 - [ ] **Step 1: Write `workspace-and-crates.md`:**
   1. *Workspace Layout*: the README tree reproduced, with the README's note that it is proposed.
   2. *Crate Responsibilities*: one subsection per crate. Each lists its modules exactly as in the README, its responsibility, the subsystems it hosts, and the README tech it uses:
-     - `tokenmenoi-core` (`context/ policy/ rules/ session/`) → Core, Context Engine, Policy Engine, Rule Engine, Session Manager.
-     - `tokenmenoi-engine` (`optimizer/ dedup/ estimator/ output/`) → Deduplication, Token Estimator, Output Engine, optimizer pipeline.
-     - `tokenmenoi-adapters` (`opencode/ claude_code/ codex/`) → agent adapters.
-     - `tokenmenoi-runtime` (`api/ hooks/ ipc/`) → Axum local API, hook entrypoints, local IPC.
-     - `tokenmenoi-storage` (`database/ filesystem/`) → SQLite access (Rusqlite or SQLx), filesystem.
-     - `tokenmenoi-cli` (`main.rs`) → Clap CLI.
-  3. *Dependency Graph (Proposed)*: a Mermaid graph. cli → runtime → adapters → core; runtime → engine → core; runtime/core → storage. Rule: `tokenmenoi-core` depends on no agent-specific crate (Design Philosophy #3, "Independent Core").
+     - `limitmenoi-core` (`context/ policy/ rules/ session/`) → Core, Context Engine, Policy Engine, Rule Engine, Session Manager.
+     - `limitmenoi-engine` (`optimizer/ dedup/ estimator/ output/`) → Deduplication, Token Estimator, Output Engine, optimizer pipeline.
+     - `limitmenoi-adapters` (`opencode/ claude_code/ codex/`) → agent adapters.
+     - `limitmenoi-runtime` (`api/ hooks/ ipc/`) → Axum local API, hook entrypoints, local IPC.
+     - `limitmenoi-storage` (`database/ filesystem/`) → SQLite access (Rusqlite or SQLx), filesystem.
+     - `limitmenoi-cli` (`main.rs`) → Clap CLI.
+  3. *Dependency Graph (Proposed)*: a Mermaid graph. cli → runtime → adapters → core; runtime → engine → core; runtime/core → storage. Rule: `limitmenoi-core` depends on no agent-specific crate (Design Philosophy #3, "Independent Core").
   4. *Subsystem → Crate Matrix*: 9 rows. Analytics marked "Unassigned — see OQ-03".
   5. *Shared Dependencies*: Tokio, Serde, Tracing, which crates use each one (Proposed).
   6. *Testing Layout*: `tests/` (integration), `benches/` (benchmarks), per-crate unit tests (Rust test framework). Each subsystem is independently testable (Design Philosophy #6).
@@ -240,8 +240,8 @@ These failure modes are the most likely to mislead a reader. Each one has an exp
 
 - [ ] **Step 1: Write the three docs** using the extended body:
   - **context-engine.md**: "prioritizes correctness over aggressive reduction" as its governing rule. Inspection and prioritization. Relevance-based filtering (deterministic in Phase 4; anything beyond → OQ-12). Context dedup delegates to the Deduplication Engine. Handoff preparation. Preservation of important technical information.
-  - **session-manager.md**: a section that opens by quoting the README: "without assuming ownership or direct modification of an agent's complete internal conversation history". A *What the Session Manager stores / never stores* table. Session ID & metadata. Optimization history. Recovery. Handoff *metadata* (not transcript rewriting). Persistence via `tokenmenoi-storage`. Retention via `[session]`/`[storage]` config.
-  - **analytics-engine.md**: README metrics (original vs optimized size, estimated tokens before/after, reduction ratio defined as a formula, latency, operation counts). Every token field is named `est_*`. Sensitive-output exclusion by default. Report formats via CLI (Proposed `tokenmenoi report`). Crate location "see OQ-03".
+  - **session-manager.md**: a section that opens by quoting the README: "without assuming ownership or direct modification of an agent's complete internal conversation history". A *What the Session Manager stores / never stores* table. Session ID & metadata. Optimization history. Recovery. Handoff *metadata* (not transcript rewriting). Persistence via `limitmenoi-storage`. Retention via `[session]`/`[storage]` config.
+  - **analytics-engine.md**: README metrics (original vs optimized size, estimated tokens before/after, reduction ratio defined as a formula, latency, operation counts). Every token field is named `est_*`. Sensitive-output exclusion by default. Report formats via CLI (Proposed `limitmenoi report`). Crate location "see OQ-03".
 
 - [ ] **Step 2: Review Focus #3 check.** `grep -nE 'tokens?_(before|after)|token(s)? saved' docs/architecture/subsystems/analytics-engine.md`. Every hit must use an `est_` prefix or the word "estimated" on the same line.
 
@@ -302,7 +302,7 @@ These failure modes are the most likely to mislead a reader. Each one has an exp
 **Interfaces:**
 - Consumes: `AgentAdapter`, `AdapterCapabilities`, `AgentEvent`, envelope, endpoints (Task 7).
 
-- [ ] **Step 1: Write each agent doc** with sections: *Integration Direction* (README table row verbatim) · *Module* (`crates/tokenmenoi-adapters/src/<opencode|claude_code|codex>/`) · *Expected Capabilities (to verify)*: the `AdapterCapabilities` table with each value "To verify" · *Integration Flow (Proposed)*: a Mermaid sequence through the abstract lifecycle · *Installation & Configuration (Proposed)*: `[adapters.<name>]` · *Limitations*: what TokenMeNoi will not touch (agent internal history) · *Verification Checklist*: questions to answer from the agent's official docs before implementation · Open Questions (OQ-07/08/09) · Traceability.
+- [ ] **Step 1: Write each agent doc** with sections: *Integration Direction* (README table row verbatim) · *Module* (`crates/limitmenoi-adapters/src/<opencode|claude_code|codex>/`) · *Expected Capabilities (to verify)*: the `AdapterCapabilities` table with each value "To verify" · *Integration Flow (Proposed)*: a Mermaid sequence through the abstract lifecycle · *Installation & Configuration (Proposed)*: `[adapters.<name>]` · *Limitations*: what LimitMeNoi will not touch (agent internal history) · *Verification Checklist*: questions to answer from the agent's official docs before implementation · Open Questions (OQ-07/08/09) · Traceability.
   **custom-adapters.md**: a step-by-step guide to implementing `AgentAdapter`, choosing a transport, the capability declaration, and the contract test checklist. The README's "Extensible" principle.
 
 - [ ] **Step 2: Review Focus #1 check.** `grep -nE 'PreToolUse|PostToolUse|UserPromptSubmit|SessionStart hook|notify|plugin\.ts|\.claude/settings' docs/integrations/*.md`. Each hit must sit in a "To verify" / Verification Checklist / Open Questions context, never in a statement of fact.

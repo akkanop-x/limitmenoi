@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TokenMeNoi pre-commit hook. Enable with: git config core.hooksPath .githooks
+# LimitMeNoi pre-commit hook. Enable with: git config core.hooksPath .githooks
 # Enforces AGENTS.md §2 (branch rules) and §3 (checks must pass).
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1

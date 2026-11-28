@@ -26,7 +26,7 @@ Stage 7, **Context Prioritization**, after Rule/Output Filtering and before the 
 
 ## Scope Boundary
 
-The Context Engine works only on content **given to TokenMeNoi** by an adapter: tool outputs, and context snapshots an agent integration chooses to share (`ContentKind::Context`). It does not read, own, or modify the agent's internal conversation history ([Session Manager](session-manager.md) boundary).
+The Context Engine works only on content **given to LimitMeNoi** by an adapter: tool outputs, and context snapshots an agent integration chooses to share (`ContentKind::Context`). It does not read, own, or modify the agent's internal conversation history ([Session Manager](session-manager.md) boundary).
 
 ## Inputs & Outputs (Proposed)
 
@@ -54,7 +54,7 @@ Delegated to the [Deduplication Engine](deduplication-engine.md) and applied to 
 
 ### Context handoff preparation
 
-Builds a compact, factual summary of TokenMeNoi's own session metadata: open errors, key paths, test status, and optimization history. A user or agent can use it when continuing work in a new session. It is metadata assembled deterministically, **not** an LLM-written summary, and it never replaces the agent's history.
+Builds a compact, factual summary of LimitMeNoi's own session metadata: open errors, key paths, test status, and optimization history. A user or agent can use it when continuing work in a new session. It is metadata assembled deterministically, **not** an LLM-written summary, and it never replaces the agent's history.
 
 ### Preservation of important technical information
 
@@ -75,7 +75,7 @@ Every protected span from the [Policy Engine](policy-engine.md) and [Rule Engine
 1. Correctness over reduction: when priority is uncertain, content is kept.
 2. Protected spans are never removed.
 3. Every shortening leaves a marker.
-4. The agent's internal conversation history is never read or modified unless the agent explicitly hands content to TokenMeNoi, and even then TokenMeNoi only returns an optimized copy.
+4. The agent's internal conversation history is never read or modified unless the agent explicitly hands content to LimitMeNoi, and even then LimitMeNoi only returns an optimized copy.
 
 ## Proposed Interface
 
@@ -94,7 +94,7 @@ pub trait ContextEngine {
 
 ## Crate & Module Location
 
-`tokenmenoi-core/src/context/`.
+`limitmenoi-core/src/context/`.
 
 ## Configuration
 
@@ -133,7 +133,7 @@ Phase 4 — Context Intelligence: "Implement context prioritization and protecti
 | Section in this doc | README section |
 |---|---|
 | Purpose, Responsibilities, Capabilities | [2. Context Engine](../../../README.md#2-context-engine) |
-| Scope Boundary, Preservation Invariants | [8. Session Manager](../../../README.md#8-session-manager), [What TokenMeNoi Is Not](../../../README.md#what-tokenmenoi-is-not) |
+| Scope Boundary, Preservation Invariants | [8. Session Manager](../../../README.md#8-session-manager), [What LimitMeNoi Is Not](../../../README.md#what-limitmenoi-is-not) |
 | Relevance-based filtering | [Project Goals](../../../README.md#project-goals) (No Mandatory LLM), [Development Roadmap](../../../README.md#development-roadmap) Phase 4 |
 | Behavior by Policy Level | [7. Policy Engine](../../../README.md#7-policy-engine) |
 | Roadmap Phase | [Development Roadmap](../../../README.md#development-roadmap) Phase 4 |

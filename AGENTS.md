@@ -6,10 +6,10 @@ These rules apply to every AI coding agent (Claude Code, Codex CLI, OpenCode, an
 
 ## 1. Project Context
 
-- **TokenMeNoi** is a Rust-native, local-first background service that optimizes token and context usage for AI coding agents.
+- **LimitMeNoi** is a Rust-native, local-first background service that optimizes token and context usage for AI coding agents.
 - **Status: Planning / Pre-development.** Nothing is implemented yet. See [README.md](README.md).
 - **Source of truth:** [README.md](README.md). Design specifications live in [docs/](docs/README.md). If code, docs, and README disagree, README wins until it is deliberately updated.
-- **Never fabricate:** no invented benchmark results, token-savings percentages, latency figures, usage statistics, or "implemented" claims. README: *"TokenMeNoi will not claim specific token savings until reproducible measurements are available."*
+- **Never fabricate:** no invented benchmark results, token-savings percentages, latency figures, usage statistics, or "implemented" claims. README: *"LimitMeNoi will not claim specific token savings until reproducible measurements are available."*
 
 ---
 
@@ -124,7 +124,7 @@ git config core.hooksPath .githooks
 | Benchmarks | `benches/` | Latency, memory, CPU, and token reduction (see [docs/benchmarks/](docs/benchmarks/README.md)) |
 | Fixtures | `tests/fixtures/` | Synthetic or scrubbed inputs only |
 
-### 3.4 TokenMeNoi-specific test requirements
+### 3.4 LimitMeNoi-specific test requirements
 
 Every change to optimization behavior must include tests for each of these that it touches:
 
@@ -156,7 +156,7 @@ Agents must not introduce designs that violate the README's principles and non-g
 - **Local-first:** no mandatory cloud processing. Communication is local-only by default.
 - **Not** an LLM host, a mandatory API gateway, a multi-agent orchestrator, or a replacement for coding agents.
 - **Never blindly delete conversation history.**
-- **Independent core:** `tokenmenoi-core` must not depend on agent-specific adapter code.
+- **Independent core:** `limitmenoi-core` must not depend on agent-specific adapter code.
 - **Tech stack:** Rust, Tokio, Serde, Clap, Axum, SQLite via Rusqlite (decided in [OQ-02](docs/architecture/open-questions.md#oq-02)), TOML, Tracing. Adding a new major dependency requires a justification in the PR.
 - Unresolved decisions are tracked in [docs/architecture/open-questions.md](docs/architecture/open-questions.md). Resolve one there (and in the PR) before you depend on the answer.
 

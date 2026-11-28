@@ -6,7 +6,7 @@
 
 ---
 
-TokenMeNoi is an independent background service, not an extension tied to one coding agent. Agent-specific adapters connect it to each agent, because "not every agent provides access to the same internal context or lifecycle events" (README "Integration Strategy").
+LimitMeNoi is an independent background service, not an extension tied to one coding agent. Agent-specific adapters connect it to each agent, because "not every agent provides access to the same internal context or lifecycle events" (README "Integration Strategy").
 
 | Document | Purpose | Audience | Phase |
 |---|---|---|---|
