@@ -1,0 +1,17 @@
+//! LimitMeNoi Core: the agent-independent domain model and pipeline contract.
+//!
+//! This crate is synchronous and depends on no other workspace crate and on no
+//! async runtime (OQ-04). Concrete stages live in `limitmenoi-engine`;
+//! timeouts, panic isolation and the async event channel live in
+//! `limitmenoi-runtime`.
+//!
+//! See `docs/architecture/subsystems/core.md`.
+
+mod model;
+mod pipeline;
+
+pub use model::{AppliedOperation, ContentItem, ContentKind, ItemId, PolicyLevel, SessionId};
+pub use pipeline::{
+    CoreEvent, EventSink, OptimizationResult, Outcome, PassThroughReason, Stage, StageContext,
+    StageError, StageOutput, StagedPipeline,
+};

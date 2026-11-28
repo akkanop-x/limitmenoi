@@ -1,0 +1,88 @@
+//! Shared domain types used across the pipeline.
+
+use std::fmt;
+
+/// Optimization policy level. See `docs/architecture/subsystems/policy-engine.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PolicyLevel {
+    /// Removes only clearly redundant information.
+    Safe,
+    /// The default balance between reduction and preservation.
+    Balanced,
+    /// Stronger reduction under user-defined policies.
+    Advanced,
+}
+
+/// The kind of content an adapter delivers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ContentKind {
+    /// Output of a terminal command.
+    TerminalOutput,
+    /// Compiler or build-tool log.
+    BuildLog,
+    /// Test-runner output.
+    TestResult,
+    /// Output of a code or text search.
+    SearchResult,
+    /// Contents of a file.
+    FileContent,
+    /// Other agent context.
+    Context,
+}
+
+macro_rules! string_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(String);
+
+        impl $name {
+            /// Wraps an identifier string.
+            pub fn new(id: impl Into<String>) -> Self {
+                Self(id.into())
+            }
+
+            /// The identifier as a string slice.
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+    };
+}
+
+string_id!(
+    /// Identifier of one content item.
+    ItemId
+);
+string_id!(
+    /// Identifier of a LimitMeNoi session (see `session-manager.md`).
+    SessionId
+);
+
+/// One unit of content submitted for optimization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentItem {
+    /// Item identifier.
+    pub id: ItemId,
+    /// Session the item belongs to.
+    pub session_id: SessionId,
+    /// What kind of content this is.
+    pub kind: ContentKind,
+    /// The content itself.
+    pub body: String,
+}
+
+/// A record of one operation a stage applied to the content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppliedOperation {
+    /// Name of the stage that applied the operation.
+    pub stage: &'static str,
+    /// Stable identifier of the operation (for example a rule ID).
+    pub operation: String,
+}

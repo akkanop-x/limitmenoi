@@ -1,0 +1,15 @@
+[package]
+name = "limitmenoi-engine"
+description = "LimitMeNoi content-transforming and measuring algorithms."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# Dependency rule 2: depends only on limitmenoi-core.
+[dependencies]
+limitmenoi-core.workspace = true
+
+[lints]
+workspace = true
