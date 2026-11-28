@@ -39,4 +39,4 @@ See [open-questions.md](open-questions.md).
 | Section in this doc | README section |
 |---|---|
 | Start Here | [Architecture](../../README.md#architecture), [Repository Structure](../../README.md#repository-structure), [Security and Privacy](../../README.md#security-and-privacy) |
-| Subsystems | [Architecture §1–§9](../../README.md#1-tokenmenoi-core) |
+| Subsystems | [Architecture §1–§9](../../README.md#1-limitmenoi-core) |

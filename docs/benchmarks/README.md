@@ -6,7 +6,7 @@
 
 ---
 
-**No benchmark results exist.** README: "TokenMeNoi will not claim specific token savings until reproducible measurements are available."
+**No benchmark results exist.** README: "LimitMeNoi will not claim specific token savings until reproducible measurements are available."
 
 | Document | Purpose | Audience | Phase |
 |---|---|---|---|

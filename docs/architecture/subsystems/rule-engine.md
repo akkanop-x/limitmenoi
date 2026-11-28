@@ -76,7 +76,7 @@ Custom rules from users or extensions implement the same trait (README "Extensib
 
 ## Crate & Module Location
 
-`tokenmenoi-core/src/rules/` (rule definitions and evaluation). Content-class wiring is in `tokenmenoi-engine/src/output/`.
+`limitmenoi-core/src/rules/` (rule definitions and evaluation). Content-class wiring is in `limitmenoi-engine/src/output/`.
 
 ## Configuration
 

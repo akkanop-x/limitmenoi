@@ -13,9 +13,9 @@ README: "Token estimates are clearly distinguished from actual provider-reported
 | | Estimated tokens | Provider-reported tokens |
 |---|---|---|
 | **Source** | Computed locally by the Token Estimator | Reported by the model provider in its usage data |
-| **Available to TokenMeNoi** | Always (computed locally) | Only if an agent integration exposes it. TokenMeNoi never calls a provider API to obtain it. |
+| **Available to LimitMeNoi** | Always (computed locally) | Only if an agent integration exposes it. LimitMeNoi never calls a provider API to obtain it. |
 | **Accuracy** | Approximate; depends on the tokenization strategy | Authoritative for billing |
-| **Covers** | Only the content that passes through TokenMeNoi | Everything the agent sent to and received from the model |
+| **Covers** | Only the content that passes through LimitMeNoi | Everything the agent sent to and received from the model |
 | **Labelling** | Always `est_*` fields, with `is_estimate = true` and the strategy used | `provider_*` fields with the provider/model name |
 | **Combined?** | **Never** summed, averaged, or presented as the same figure | **Never** |
 
@@ -88,7 +88,7 @@ Per session, the estimator's results are accumulated by the [Session Manager](se
 
 ## Crate & Module Location
 
-`tokenmenoi-engine/src/estimator/`.
+`limitmenoi-engine/src/estimator/`.
 
 ## Configuration
 

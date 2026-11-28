@@ -8,7 +8,7 @@
 
 ## Publication Policy
 
-README: **"TokenMeNoi will not claim specific token savings until reproducible measurements are available."**
+README: **"LimitMeNoi will not claim specific token savings until reproducible measurements are available."**
 
 - No document, README badge, release note, or commit message states a savings figure, latency figure, or resource figure unless it was produced by the method in this document and published with its dataset version and environment.
 - There are **no results yet**.
@@ -65,7 +65,7 @@ Each published run covers:
 
 ## Environment Capture
 
-Every result file records: OS and version, CPU model and core count, memory, Rust toolchain version, TokenMeNoi commit hash, configuration file used, dataset version, and the date. Results without this record are not published.
+Every result file records: OS and version, CPU model and core count, memory, Rust toolchain version, LimitMeNoi commit hash, configuration file used, dataset version, and the date. Results without this record are not published.
 
 ## Reporting Template
 

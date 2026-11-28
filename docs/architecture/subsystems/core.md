@@ -1,4 +1,4 @@
-# Subsystem 1 — TokenMeNoi Core
+# Subsystem 1 — LimitMeNoi Core
 
 > **Status: Design specification — Planning / Pre-development.** Nothing described here is implemented. Source of truth: [README.md](../../../README.md).
 
@@ -8,7 +8,7 @@
 
 ## Purpose
 
-The Core coordinates optimization operations, manages policies, and processes incoming data (README "TokenMeNoi Core"). It is the orchestrator: it owns the order of the pipeline and the guarantees around it (determinism, fail-open, event emission). The individual algorithms live in the other subsystems.
+The Core coordinates optimization operations, manages policies, and processes incoming data (README "LimitMeNoi Core"). It is the orchestrator: it owns the order of the pipeline and the guarantees around it (determinism, fail-open, event emission). The individual algorithms live in the other subsystems.
 
 ## Responsibilities
 
@@ -46,7 +46,7 @@ The Core does not change its own behavior by level. It passes the resolved `Poli
 
 ## Preservation Invariants
 
-1. **Fail-open:** if any stage returns an error, panics, or exceeds `service.optimization_timeout`, the **original content is returned unchanged** and a pass-through event is recorded. `StagedPipeline` handles stage errors; `tokenmenoi-runtime` handles timeouts and panics at the task boundary and builds the same pass-through result ([OQ-04](../open-questions.md#oq-04)).
+1. **Fail-open:** if any stage returns an error, panics, or exceeds `service.optimization_timeout`, the **original content is returned unchanged** and a pass-through event is recorded. `StagedPipeline` handles stage errors; `limitmenoi-runtime` handles timeouts and panics at the task boundary and builds the same pass-through result ([OQ-04](../open-questions.md#oq-04)).
 2. **Protections first:** policy exclusions and protected spans are resolved before any transforming stage runs, and every stage receives them.
 3. **Determinism:** for the same input, configuration, and session state, the pipeline produces the same output. No stage may depend on randomness or wall-clock time for its content decisions.
 4. **No history ownership:** the Core never instructs an adapter to delete or rewrite an agent's conversation history.
@@ -74,7 +74,7 @@ pub struct OptimizationResult {
     pub preserved: Vec<PreservedSpan>,
 }
 
-/// One pipeline stage. Implemented in `tokenmenoi-engine/src/optimizer/` (OQ-04).
+/// One pipeline stage. Implemented in `limitmenoi-engine/src/optimizer/` (OQ-04).
 pub trait Stage: Send + Sync {
     fn name(&self) -> &'static str;
     fn apply(&self, ctx: &StageContext, content: StageInput) -> Result<StageOutput, StageError>;
@@ -104,7 +104,7 @@ pub enum CoreEvent {
 
 ## Internal Event Management (Proposed)
 
-The Core publishes `CoreEvent`s through the `EventSink` trait. `tokenmenoi-runtime` implements it with an in-process Tokio broadcast channel, so `tokenmenoi-core` itself does not depend on Tokio ([OQ-04](../open-questions.md#oq-04)). Subscribers include the Analytics Engine (metrics), the Session Manager (optimization history), and Tracing (diagnostics). Events carry identifiers and metrics, **never content bodies**, so sensitive output does not leak through the event bus.
+The Core publishes `CoreEvent`s through the `EventSink` trait. `limitmenoi-runtime` implements it with an in-process Tokio broadcast channel, so `limitmenoi-core` itself does not depend on Tokio ([OQ-04](../open-questions.md#oq-04)). Subscribers include the Analytics Engine (metrics), the Session Manager (optimization history), and Tracing (diagnostics). Events carry identifiers and metrics, **never content bodies**, so sensitive output does not leak through the event bus.
 
 ## Service Lifecycle (Phase 1)
 
@@ -112,7 +112,7 @@ README Phase 1: "Implement background service lifecycle". **Proposed** states:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Starting: tokenmenoi start
+    [*] --> Starting: limitmenoi start
     Starting --> Ready: config valid, storage open, transports bound
     Starting --> Failed: invalid config / bind error
     Ready --> Reloading: config change
@@ -134,7 +134,7 @@ README Phase 1: "Establish logging and error handling".
 
 ## Crate & Module Location
 
-`tokenmenoi-core` (`lib.rs`): the `Stage` and `EventSink` traits and `StagedPipeline`. Concrete stages live in `tokenmenoi-engine/src/optimizer/`. Timeout, panic isolation, the event channel and the service lifecycle live in `tokenmenoi-runtime` ([OQ-04](../open-questions.md#oq-04)). See [workspace-and-crates.md](../workspace-and-crates.md).
+`limitmenoi-core` (`lib.rs`): the `Stage` and `EventSink` traits and `StagedPipeline`. Concrete stages live in `limitmenoi-engine/src/optimizer/`. Timeout, panic isolation, the event channel and the service lifecycle live in `limitmenoi-runtime` ([OQ-04](../open-questions.md#oq-04)). See [workspace-and-crates.md](../workspace-and-crates.md).
 
 ## Configuration
 
@@ -156,8 +156,8 @@ Per item: total pipeline latency, per-stage latency, outcome (`optimized` / `pas
 
 ## Testing Strategy
 
-- Unit (`tokenmenoi-core`, with test stages): stage ordering, protections passed to every stage, determinism (run twice, compare), a stage error → original content returned.
-- Fault injection (`tokenmenoi-runtime`): a stage that panics or exceeds the timeout → original content returned. Timeout tests run on Tokio's paused test clock, so they do not depend on wall-clock timing.
+- Unit (`limitmenoi-core`, with test stages): stage ordering, protections passed to every stage, determinism (run twice, compare), a stage error → original content returned.
+- Fault injection (`limitmenoi-runtime`): a stage that panics or exceeds the timeout → original content returned. Timeout tests run on Tokio's paused test clock, so they do not depend on wall-clock timing.
 - Integration (`tests/`): full pipeline over fixture inputs at each policy level.
 - See [AGENTS.md](../../../AGENTS.md) §3.4.
 
@@ -173,10 +173,10 @@ Phase 1 — Foundation: workspace, configuration, service lifecycle, logging and
 
 | Section in this doc | README section |
 |---|---|
-| Purpose, Responsibilities | [1. TokenMeNoi Core](../../../README.md#1-tokenmenoi-core) |
+| Purpose, Responsibilities | [1. LimitMeNoi Core](../../../README.md#1-limitmenoi-core) |
 | Position in Pipeline | [Architecture](../../../README.md#architecture) |
-| Preservation Invariants | [Design Philosophy](../../../README.md#design-philosophy) #2, [What TokenMeNoi Is Not](../../../README.md#what-tokenmenoi-is-not) |
-| Internal Event Management | [1. TokenMeNoi Core](../../../README.md#1-tokenmenoi-core) ("Internal event management") |
+| Preservation Invariants | [Design Philosophy](../../../README.md#design-philosophy) #2, [What LimitMeNoi Is Not](../../../README.md#what-limitmenoi-is-not) |
+| Internal Event Management | [1. LimitMeNoi Core](../../../README.md#1-limitmenoi-core) ("Internal event management") |
 | Service Lifecycle, Logging & Error Handling | [Development Roadmap](../../../README.md#development-roadmap) Phase 1, [Technology Stack](../../../README.md#technology-stack) (Tokio, Tracing) |
 | Configuration | [Technology Stack](../../../README.md#technology-stack) (TOML) |
 | Testing Strategy | [Design Philosophy](../../../README.md#design-philosophy) #6 |

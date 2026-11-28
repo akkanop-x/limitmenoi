@@ -62,7 +62,7 @@ Annotation rules:
 
 ## Sourcing Rules
 
-- **Synthetic first:** generate outputs by running real tools on purpose-built sample projects that are owned by, or permissively licensed to, the TokenMeNoi project.
+- **Synthetic first:** generate outputs by running real tools on purpose-built sample projects that are owned by, or permissively licensed to, the LimitMeNoi project.
 - **Permissive sources only:** any third-party output must come from material whose license permits redistribution. Record the source and license in `meta.toml`.
 - **No secrets, no personal data:** datasets must not contain credentials, tokens, keys, real usernames, email addresses, hostnames, or private paths.
 - **Scrubbing procedure** (for any non-synthetic item):

@@ -14,7 +14,7 @@ README "Planned Integrations": **Other Agents — Custom adapter interface.** Th
 
 | Approach | When | How |
 |---|---|---|
-| **In-tree Rust adapter** | You want it shipped with TokenMeNoi | Implement `AgentAdapter` in a new module of `tokenmenoi-adapters` |
+| **In-tree Rust adapter** | You want it shipped with LimitMeNoi | Implement `AgentAdapter` in a new module of `limitmenoi-adapters` |
 | **Out-of-process adapter** | The agent's integration surface is in another language, or you maintain it separately | Speak the [local protocol](communication-protocol.md) directly over HTTP or IPC |
 
 Both use the same event model and are held to the same contract.
@@ -60,7 +60,7 @@ impl AgentAdapter for MyAgentAdapter {
 - Use only officially supported mechanisms of the agent. Do not patch, wrap, or intercept agent internals in unsupported ways.
 - Never modify or delete the agent's conversation history or memory.
 - Never edit agent configuration without showing the change to the user and getting confirmation.
-- Never send data anywhere but the local TokenMeNoi runtime.
+- Never send data anywhere but the local LimitMeNoi runtime.
 - Follow [AGENTS.md](../../AGENTS.md) for Git workflow and testing.
 
 ## Open Questions
@@ -73,5 +73,5 @@ impl AgentAdapter for MyAgentAdapter {
 |---|---|
 | When to Write One | [Planned Integrations](../../README.md#planned-integrations), [Project Goals](../../README.md#project-goals) (Extensible, Agent Agnostic) |
 | Two Ways to Integrate, Step by Step | [Integration Strategy](../../README.md#integration-strategy), [Communication](../../README.md#communication) |
-| Rules for Every Adapter | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not), [Security and Privacy](../../README.md#security-and-privacy) |
+| Rules for Every Adapter | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not), [Security and Privacy](../../README.md#security-and-privacy) |
 | Roadmap | [Development Roadmap](../../README.md#development-roadmap) Phase 3 ("Define the adapter interface") |

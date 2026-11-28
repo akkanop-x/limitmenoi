@@ -2,7 +2,7 @@
 
 > **Status: Design specification — Planning / Pre-development.** Nothing described here is implemented. Source of truth: [README.md](../../README.md).
 
-**Audience:** Contributors, end users configuring TokenMeNoi  ·  **Roadmap phase(s):** Phase 1 — Foundation (configuration management), Phase 2 — Optimization Engine (rules & policies)  ·  **Up:** [Architecture index](README.md)
+**Audience:** Contributors, end users configuring LimitMeNoi  ·  **Roadmap phase(s):** Phase 1 — Foundation (configuration management), Phase 2 — Optimization Engine (rules & policies)  ·  **Up:** [Architecture index](README.md)
 
 ---
 
@@ -218,7 +218,7 @@ Configuration is validated at startup and on reload. Invalid configuration fails
 - Invalid regex in `protected_patterns` or `sensitive_patterns`.
 - Negative or zero numeric limits.
 
-A **Proposed** CLI command (`tokenmenoi config validate`) runs the same validation without starting the service.
+A **Proposed** CLI command (`limitmenoi config validate`) runs the same validation without starting the service.
 
 ## Open Questions
 

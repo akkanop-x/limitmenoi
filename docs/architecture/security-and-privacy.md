@@ -8,12 +8,12 @@
 
 ## Security Posture
 
-README: "TokenMeNoi is intended to operate locally by default." TokenMeNoi handles terminal output, file content, and test logs, which can contain secrets. The design therefore treats every input as potentially sensitive and every default as the safest option.
+README: "LimitMeNoi is intended to operate locally by default." LimitMeNoi handles terminal output, file content, and test logs, which can contain secrets. The design therefore treats every input as potentially sensitive and every default as the safest option.
 
 ### 1. No mandatory cloud processing or external LLM API calls
 
 - **Requirement (README):** "No mandatory cloud processing or external LLM API calls."
-- **Design (Proposed):** No subsystem has a network client in its basic optimization path. The `tokenmenoi-core` and `tokenmenoi-engine` crates do not depend on HTTP client libraries. Any future optional external feature must be off by default and enabled explicitly.
+- **Design (Proposed):** No subsystem has a network client in its basic optimization path. The `limitmenoi-core` and `limitmenoi-engine` crates do not depend on HTTP client libraries. Any future optional external feature must be off by default and enabled explicitly.
 - **Config:** none (structural).
 - **Phase:** all.
 
@@ -66,7 +66,7 @@ README: "TokenMeNoi is intended to operate locally by default." TokenMeNoi handl
 - The local user (trusted).
 - Other local processes and other local users on a shared machine (untrusted).
 - A network attacker — relevant **only** if the user enables network access.
-- Malicious content inside tool output (for example text crafted to look like instructions). TokenMeNoi treats content as data and never executes or interprets it.
+- Malicious content inside tool output (for example text crafted to look like instructions). LimitMeNoi treats content as data and never executes or interprets it.
 
 **Trust boundaries**
 
@@ -75,7 +75,7 @@ flowchart LR
     subgraph Agent["Agent process (trusted by user)"]
         A[AI coding agent]
     end
-    subgraph TMN["TokenMeNoi service"]
+    subgraph TMN["LimitMeNoi service"]
         AD[Adapter / hook entry]
         RT[Runtime: API / IPC]
         CO[Core + Engine]
@@ -118,7 +118,7 @@ flowchart LR
 
 | Destination | Default behavior for sensitive items |
 |---|---|
-| Content returned to the agent | Unchanged by redaction. TokenMeNoi optimizes; it does not censor what the agent already has access to. Sensitive spans are treated as protected. |
+| Content returned to the agent | Unchanged by redaction. LimitMeNoi optimizes; it does not censor what the agent already has access to. Sensitive spans are treated as protected. |
 | Diagnostic logs | Never logged (content bodies are not logged at all; metadata is redacted) |
 | Analytics | Excluded; only a count of excluded items is kept |
 | Session storage | Not stored (`persist_content = false`); never stored in plaintext analytics even when content persistence is enabled |
@@ -142,8 +142,8 @@ The thresholds are measured with the [benchmarks](../benchmarks/metrics.md) (Mem
 - **What is stored:** see the table in [Session Manager — Ownership Boundary](subsystems/session-manager.md#ownership-boundary).
 - **Where:** `storage.data_dir` (a platform-specific user data directory) with owner-only permissions.
 - **Retention:** `session.retention` (default `"7d"`), `analytics.retention` (default `"30d"`) ([OQ-11](open-questions.md#oq-11)). Expired records are purged at service start and periodically.
-- **Purge (Proposed CLI):** `tokenmenoi data purge [--session <id> | --before <date> | --all]`.
-- **Inspect (Proposed CLI):** `tokenmenoi data show` lists what is stored, without content.
+- **Purge (Proposed CLI):** `limitmenoi data purge [--session <id> | --before <date> | --all]`.
+- **Inspect (Proposed CLI):** `limitmenoi data show` lists what is stored, without content.
 
 ## No External Calls
 

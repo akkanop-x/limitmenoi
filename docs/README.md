@@ -1,4 +1,4 @@
-# TokenMeNoi Documentation
+# LimitMeNoi Documentation
 
 > **Status: Design specification — Planning / Pre-development.** Nothing described here is implemented. Source of truth: [README.md](../README.md).
 
@@ -6,7 +6,7 @@
 
 ---
 
-These documents expand the project [README.md](../README.md) into design specifications for TokenMeNoi, a Rust-native, local-first background service that reduces unnecessary token consumption across AI coding agents. **Nothing described here is implemented.** There are no published benchmarks, releases, or usage statistics.
+These documents expand the project [README.md](../README.md) into design specifications for LimitMeNoi, a Rust-native, local-first background service that reduces unnecessary token consumption across AI coding agents. **Nothing described here is implemented.** There are no published benchmarks, releases, or usage statistics.
 
 ## How to Read These Docs
 
@@ -63,7 +63,7 @@ These documents expand the project [README.md](../README.md) into design specifi
 | [Overview](../README.md#overview) | [overview.md](architecture/overview.md#purpose--scope) |
 | [The Problem](../README.md#the-problem) | [overview.md](architecture/overview.md#problem-statement) |
 | [Project Goals](../README.md#project-goals) | [overview.md](architecture/overview.md#design-principles) |
-| [What TokenMeNoi Is Not](../README.md#what-tokenmenoi-is-not) | [overview.md](architecture/overview.md#non-goals), [policy-engine.md](architecture/subsystems/policy-engine.md), [session-manager.md](architecture/subsystems/session-manager.md) |
+| [What LimitMeNoi Is Not](../README.md#what-limitmenoi-is-not) | [overview.md](architecture/overview.md#non-goals), [policy-engine.md](architecture/subsystems/policy-engine.md), [session-manager.md](architecture/subsystems/session-manager.md) |
 | [Architecture](../README.md#architecture) | [overview.md](architecture/overview.md), all [subsystem specs](architecture/README.md#subsystems) |
 | [Integration Strategy](../README.md#integration-strategy) | [integrations/](integrations/README.md) |
 | [Communication](../README.md#communication) | [communication-protocol.md](integrations/communication-protocol.md) |

@@ -119,5 +119,5 @@ Every error leads to the same outcome for the agent: the original content, uncha
 | Transports | [Communication](../../README.md#communication), [Technology Stack](../../README.md#technology-stack) (Axum, HTTP / Local IPC) |
 | Defaults | [Security and Privacy](../../README.md#security-and-privacy) |
 | Message Envelope, HTTP Endpoints | [Technology Stack](../../README.md#technology-stack) (Serde, Axum) — Proposed design |
-| Error Model, Timeouts & Fail-Open | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not) (not a mandatory API gateway) |
+| Error Model, Timeouts & Fail-Open | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not) (not a mandatory API gateway) |
 | Platform Support | [Development Roadmap](../../README.md#development-roadmap) Phase 5 |

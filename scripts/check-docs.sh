@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TokenMeNoi documentation checks.
+# LimitMeNoi documentation checks.
 # Usage: bash scripts/check-docs.sh        (exit 0 = all checks pass)
 #
 # Enforces the documentation rules in AGENTS.md:

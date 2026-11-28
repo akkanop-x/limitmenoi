@@ -14,7 +14,7 @@ The adapter uses only mechanisms that Codex CLI officially supports. Specific ho
 
 ## Module
 
-`crates/tokenmenoi-adapters/src/codex/`
+`crates/limitmenoi-adapters/src/codex/`
 
 ## Expected Capabilities (to verify)
 
@@ -30,14 +30,14 @@ The adapter uses only mechanisms that Codex CLI officially supports. Specific ho
 
 The flow depends on the verified mechanism. Two Proposed shapes, to be chosen after verification:
 
-1. **Hook-based:** same pattern as [Claude Code](claude-code.md#integration-flow-proposed) — a short-lived `tokenmenoi hook codex` entrypoint forwards events to the service.
+1. **Hook-based:** same pattern as [Claude Code](claude-code.md#integration-flow-proposed) — a short-lived `limitmenoi hook codex` entrypoint forwards events to the service.
 2. **Other supported mechanism:** if Codex CLI exposes a different supported integration point, the adapter maps it to the same `AgentEvent` model.
 
 ```mermaid
 sequenceDiagram
     participant CX as Codex CLI
     participant I as Supported integration point (to verify)
-    participant Rt as TokenMeNoi Runtime
+    participant Rt as LimitMeNoi Runtime
     CX->>I: tool/command output (if exposed)
     I->>Rt: ToolOutput
     alt optimized within timeout
@@ -59,7 +59,7 @@ Any change to Codex CLI's own configuration is shown to the user and confirmed b
 
 ## Limitations
 
-- TokenMeNoi will not read, modify, or delete Codex CLI's conversation history.
+- LimitMeNoi will not read, modify, or delete Codex CLI's conversation history.
 - Without an output-modification point, the integration is measurement-only.
 - All behavior is fail-open ([adapter-interface.md](adapter-interface.md#fail-open-contract)).
 
@@ -86,5 +86,5 @@ Answer each item from Codex CLI's official documentation before implementing:
 | Integration Direction | [Planned Integrations](../../README.md#planned-integrations) |
 | Module | [Repository Structure](../../README.md#repository-structure) (`codex/`) |
 | Expected Capabilities, Verification Checklist | [Integration Strategy](../../README.md#integration-strategy) |
-| Limitations | [What TokenMeNoi Is Not](../../README.md#what-tokenmenoi-is-not) |
+| Limitations | [What LimitMeNoi Is Not](../../README.md#what-limitmenoi-is-not) |
 | Roadmap | [Development Roadmap](../../README.md#development-roadmap) Phase 3 |

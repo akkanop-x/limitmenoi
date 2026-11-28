@@ -84,7 +84,7 @@ pub trait OutputProcessor {
 
 ## Crate & Module Location
 
-`tokenmenoi-engine/src/output/`.
+`limitmenoi-engine/src/output/`.
 
 ## Configuration
 
