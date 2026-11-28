@@ -17,8 +17,8 @@ A TokenMeNoi *session* is TokenMeNoi's own record of the optimization work it di
 | Session ID, agent/adapter name, start/end times, working directory | The agent's conversation transcript |
 | Per-item optimization records (IDs, kinds, sizes, estimated tokens, applied operations) | The agent's prompts or model responses |
 | Fingerprint index for session-scope dedup | Agent configuration or memory files |
-| Handoff metadata (open errors, key paths, test status) | Anything it was not explicitly given by an adapter |
-| Content bodies **only** if `storage.persist_content = true` (off by default) | Content excluded by policy or marked sensitive (unless the user opts in) |
+| Handoff metadata as references: item IDs, span offsets, and fingerprints for open errors; key paths; test pass/fail counts — not error text unless `storage.persist_content = true` | Anything it was not explicitly given by an adapter |
+| Content bodies **only** if `storage.persist_content = true` (off by default) | Content excluded by policy or marked sensitive (never stored, even when `storage.persist_content = true`) |
 
 ## Purpose
 
@@ -57,16 +57,20 @@ stateDiagram-v2
 
 ## Session Identification
 
+*All content in this section is **Proposed**.*
+
 - Agents that expose a session identifier: the adapter passes it through, namespaced by adapter (`<adapter>:<agent-session-id>`).
 - Agents that do not: the adapter derives a stable ID (Proposed: from process and working directory), or the Session Manager issues one on `SessionStart`.
 
 ## Session Recovery
 
+*All content in this section is **Proposed**.*
+
 On service restart, active sessions are reloaded from SQLite as `Dormant` and resume when the next item with the same ID arrives. Recovery restores the fingerprint index and history, so session-scope behavior continues correctly.
 
 ## Context Handoff Metadata
 
-The `HandoffPackage` is assembled with the [Context Engine](context-engine.md) from stored metadata: unresolved errors, key file paths, latest test status, and an optimization summary (estimated tokens, labelled). It is offered to the user or agent through the adapter or CLI. TokenMeNoi never injects it into an agent's history by itself.
+The `HandoffPackage` is assembled with the [Context Engine](context-engine.md) from stored metadata: unresolved errors, key file paths, latest test status, and an optimization summary (estimated tokens, labelled). By default, `ErrorRef` is a reference (item ID, span offsets, fingerprint), not error text. The package can show the error text only while the content is still available in the running session, or when `storage.persist_content = true`. It is offered to the user or agent through the adapter or CLI. TokenMeNoi never injects it into an agent's history by itself.
 
 ## Behavior by Policy Level
 
@@ -76,7 +80,7 @@ The Session Manager behaves the same at every level. The level only determines w
 
 1. Never reads, modifies, or deletes an agent's internal conversation history.
 2. Stores metadata only by default (`storage.persist_content = false`).
-3. Sensitive content is never stored in session records unless the user opts in.
+3. Sensitive content is never stored in session records.
 4. Retention is enforced, and users can purge sessions on demand.
 
 ## Proposed Interface

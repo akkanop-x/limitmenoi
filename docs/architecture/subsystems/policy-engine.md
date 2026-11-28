@@ -25,7 +25,7 @@ From README:
 
 ## Position in Pipeline
 
-Stage 3, **Policy Resolve**, before any transforming stage. Its output (`ResolvedPolicy`) is passed to Dedup, Rule/Output Filtering, and Context Prioritization.
+Stage 3, **Policy Resolve**, before any transforming stage. During this stage it also runs the [Rule Engine](rule-engine.md)'s protection rules on the original text. Its output (`ResolvedPolicy`, including all protected spans) is passed to Dedup, Rule/Output Filtering, and Context Prioritization.
 
 ## Inputs & Outputs (Proposed)
 

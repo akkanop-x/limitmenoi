@@ -21,7 +21,10 @@ From README, verbatim:
 
 ## Position in Pipeline
 
-Stage 6, **Rule/Output Filtering**. The [Output Engine](output-engine.md) selects which rules apply to each content class. The Rule Engine evaluates them under the `ResolvedPolicy` from the [Policy Engine](policy-engine.md).
+The Rule Engine takes part in two stages:
+
+- **Stage 3, Policy Resolve:** the [Policy Engine](policy-engine.md) runs the **protection rules** on the original text, before Dedup or any other transforming stage. The resulting protected spans go to every later stage.
+- **Stage 6, Rule/Output Filtering:** the **filtering rules** run. The [Output Engine](output-engine.md) selects which rules apply to each content class, and the Rule Engine evaluates them under the `ResolvedPolicy`.
 
 ## Inputs & Outputs (Proposed)
 
@@ -38,7 +41,7 @@ Stage 6, **Rule/Output Filtering**. The [Output Engine](output-engine.md) select
 | `preserve-errors-and-paths` | protection | "Preserve error messages and relevant file paths" | Marks lines with error/warning severity, stack frames, and file paths with line numbers as protected spans. |
 | `preserve-test-failures` | protection | "Retain important test failure details" | Marks failing test names, assertion messages, expected/actual values, and failure locations as protected. |
 
-**Protection rules run first** and produce protected spans. Filtering rules must leave protected spans byte-for-byte intact, and cannot remove the context lines that identify them (for example the test name heading a failure block).
+**Protection rules run first** — at Policy Resolve, on the original text, before Dedup — and produce protected spans. Filtering rules must leave protected spans byte-for-byte intact, and cannot remove the context lines that identify them (for example the test name heading a failure block).
 
 ## Behavior by Policy Level
 

@@ -50,12 +50,16 @@ Normalization is used **only for comparison**. The first occurrence is always de
 
 ## Dedup Scope
 
+*All content in this section is **Proposed**.*
+
 | Scope | Meaning | Default level |
 |---|---|---|
 | `item` | Duplicates within a single content item | Safe and above |
 | `session` | Content identical to something already delivered earlier in the same session | Advanced only |
 
 ## Behavior by Policy Level
+
+*All content in this section is **Proposed**.*
 
 | Level | Methods enabled |
 |---|---|
@@ -66,7 +70,7 @@ Normalization is used **only for comparison**. The first occurrence is always de
 ## Preservation Invariants
 
 1. **No silent loss:** a removed duplicate is replaced by a marker, for example `[duplicate of earlier output: <ref>]` or `[line repeated N times]`.
-2. Protected spans ([Policy Engine](policy-engine.md)) are never deduplicated away.
+2. Protected spans are never deduplicated away. These are computed at Policy Resolve, before Dedup, and include the [Rule Engine](rule-engine.md)'s protection rules (errors, paths, test failures). Normalized matching never merges two units that contain distinct protected spans, so two error lines that differ only in an address or timestamp are both kept.
 3. A hash match is always confirmed by full comparison.
 4. Session-scope dedup only refers back to content TokenMeNoi itself delivered in that session. It never assumes what the agent still holds in its own history.
 

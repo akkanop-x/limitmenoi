@@ -24,6 +24,8 @@ An adapter must never modify agent configuration, memory, or conversation histor
 
 ## Capability Negotiation
 
+*All content in this section is **Proposed**.*
+
 Agents differ, so each adapter declares what it can do. The runtime and core adapt to the declared capabilities instead of assuming them.
 
 | Capability | Meaning | If false |
@@ -67,6 +69,8 @@ pub trait AgentAdapter: Send + Sync {
 ```
 
 ## Lifecycle
+
+*All content in this section is **Proposed**.*
 
 `register → handshake → session_start → (tool_output | context_snapshot)* → session_end → shutdown`
 
@@ -120,6 +124,8 @@ The agent must never wait indefinitely or fail because of TokenMeNoi (README non
 Optimized content contains explicit markers wherever content was elided (see [Rule Engine](../architecture/subsystems/rule-engine.md)). Adapters must not strip these markers. They tell the agent that more information exists and can be re-requested.
 
 ## Versioning
+
+*All content in this section is **Proposed**.*
 
 - The adapter protocol has a version in the message envelope ([communication-protocol.md](communication-protocol.md)).
 - The runtime supports the current and the previous minor protocol version.

@@ -147,7 +147,7 @@ The architecture separates the optimization engine from agent-specific integrati
 |---|---|---|
 | 1 | **Adapter Ingress** — the agent integration delivers content (for example a tool output) | [Adapter](../integrations/adapter-interface.md) / runtime |
 | 2 | **Session Resolve** — find or create the TokenMeNoi session record | [Session Manager](subsystems/session-manager.md) |
-| 3 | **Policy Resolve** — determine the level (`Safe` / `Balanced` / `Advanced`), exclusions, and protections | [Policy Engine](subsystems/policy-engine.md) |
+| 3 | **Policy Resolve** — determine the level (`Safe` / `Balanced` / `Advanced`), exclusions, and protections, including running the Rule Engine's protection rules on the original text so that every later stage receives the protected spans | [Policy Engine](subsystems/policy-engine.md), [Rule Engine](subsystems/rule-engine.md) |
 | 4 | **Token Estimate (original)** | [Token Estimator](subsystems/token-estimator.md) |
 | 5 | **Dedup** — exact, normalized, and hash-based duplicate detection | [Deduplication Engine](subsystems/deduplication-engine.md) |
 | 6 | **Rule/Output Filtering** — deterministic rules per content class | [Rule Engine](subsystems/rule-engine.md), [Output Engine](subsystems/output-engine.md) |

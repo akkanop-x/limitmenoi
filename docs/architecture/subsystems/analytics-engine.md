@@ -30,6 +30,8 @@ Stage 9, **Analytics Record**. It consumes `CoreEvent`s and `OptimizationEvent`s
 
 ## Metrics
 
+*All content in this section is **Proposed**.*
+
 | Metric | Field(s) | Definition |
 |---|---|---|
 | Original vs optimized size | `original_bytes`, `optimized_bytes` | Byte length of content before and after the pipeline |
@@ -47,7 +49,7 @@ Aggregation dimensions (Proposed): session, adapter/agent, content kind, policy 
 
 - Analytics stores **numbers and identifiers only**. It never stores content bodies.
 - Items flagged sensitive are excluded from analytics by default (`analytics.exclude_sensitive = true`). Only a count of excluded items is kept.
-- Commands and paths are stored only in a form that the user can disable or hash (Proposed config).
+- Command lines and paths are **not stored by default**. Records identify an item by kind, adapter, and session only. Setting `analytics.store_command_metadata = true` (Proposed) stores the command name and path, after the [sensitive-output detectors](../security-and-privacy.md#sensitive-output-handling) have run. Arguments are never stored.
 - Data stays local. There is no telemetry upload.
 
 ## Reports (Proposed)

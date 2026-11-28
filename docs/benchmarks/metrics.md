@@ -61,7 +61,7 @@ Pass criteria are **not** set in this document. Each is "TBD — set after basel
 ## Output Fidelity
 
 - **Definition:** whether every piece of important information in the input is still present in the optimized output.
-- **Formula:** `fidelity = preserved_must_keep_spans / total_must_keep_spans`, where must-keep spans are the annotated errors, file paths, test-failure details, and summary lines in the dataset ([datasets.md](datasets.md#annotation-format)). A span is preserved if it appears byte-for-byte in the output.
+- **Formula:** `fidelity = preserved_must_keep_spans / total_must_keep_spans`, where must-keep spans are the annotated errors, file paths, test-failure details, and summary lines in the dataset ([datasets.md](datasets.md#annotation-format)). A span is preserved if it appears byte-for-byte in the output. **Repeated identical spans:** when the same span text occurs several times in the input and the occurrences are collapsed by design (`collapse-duplicate-diagnostics`, deduplication), the group counts as preserved if one copy survives byte-for-byte and the output contains the marker recording the repetition (count or back-reference). Distinct spans, including spans that differ only in a volatile field, must each survive.
 - **Measurement method:** run on every dataset item at every policy level, as a test, not only as a benchmark.
 - **Unit:** fraction.
 - **Tooling (Proposed):** `tests/fidelity/`.

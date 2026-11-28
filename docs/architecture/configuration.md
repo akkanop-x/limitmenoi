@@ -89,7 +89,7 @@ Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) canno
 | Key | Type | Default | Purpose | Subsystem |
 |---|---|---|---|---|
 | `retention` | duration string | `"TBD (Phase 1)"` ([OQ-11](open-questions.md#oq-11)) | How long session records are kept | [Session Manager](subsystems/session-manager.md) |
-| `store_handoff_metadata` | bool | `true` | Persist context-handoff metadata | [Session Manager](subsystems/session-manager.md) |
+| `store_handoff_metadata` | bool | `true` | Persist context-handoff metadata as references (item IDs, span offsets, fingerprints) — not error text, unless `storage.persist_content = true` | [Session Manager](subsystems/session-manager.md) |
 
 ### `[storage]`
 
@@ -104,6 +104,7 @@ Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) canno
 |---|---|---|---|---|
 | `enabled` | bool | `true` | Record optimization metrics locally | [Analytics](subsystems/analytics-engine.md) |
 | `exclude_sensitive` | bool | `true` | Exclude sensitive command output from analytics | [Analytics](subsystems/analytics-engine.md) |
+| `store_command_metadata` | bool | `false` | Store command names and paths with analytics records (arguments are never stored) | [Analytics](subsystems/analytics-engine.md) |
 | `retention` | duration string | `"TBD (Phase 1)"` ([OQ-11](open-questions.md#oq-11)) | How long analytics records are kept | [Analytics](subsystems/analytics-engine.md) |
 
 ### `[security]`
@@ -180,6 +181,7 @@ persist_content = false      # metadata only by default
 [analytics]
 enabled = true
 exclude_sensitive = true
+store_command_metadata = false   # command names/paths not stored by default
 retention = "TBD (Phase 1)"
 
 [security]

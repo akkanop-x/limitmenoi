@@ -50,7 +50,7 @@ Phase 4 starts with the deterministic signals above. Lower-priority content may 
 
 ### Context deduplication
 
-Delegated to the [Deduplication Engine](deduplication-engine.md) with session scope, applied to context snapshots.
+Delegated to the [Deduplication Engine](deduplication-engine.md) and applied to context snapshots, with the scope the policy level allows: item scope (within one snapshot) at `Balanced`, session scope only at `Advanced`.
 
 ### Context handoff preparation
 
@@ -62,11 +62,13 @@ Every protected span from the [Policy Engine](policy-engine.md) and [Rule Engine
 
 ## Behavior by Policy Level
 
+*All content in this section is **Proposed**.*
+
 | Level | Context Engine behavior |
 |---|---|
 | `Safe` | Annotates priorities only; removes nothing. |
-| `Balanced` | Annotates priorities; context deduplication of exact repeats. |
-| `Advanced` | May shorten low-priority content under user-defined policies, with markers. |
+| `Balanced` | Annotates priorities; deduplicates exact repeats within one snapshot (item scope). |
+| `Advanced` | Adds session-scope context deduplication; may shorten low-priority content under user-defined policies, with markers. |
 
 ## Preservation Invariants
 

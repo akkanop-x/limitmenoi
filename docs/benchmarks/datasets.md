@@ -57,6 +57,7 @@ text = "src/engine/dedup.rs:42:17"
 Annotation rules:
 
 - Every error message, file path with position, failing test name, assertion message, expected/actual value, and final summary line is annotated.
+- Repeated identical spans are all annotated, each with its `occurrence` index. Output Fidelity treats them as a group: one copy plus a repetition marker preserves the group ([metrics.md](metrics.md#output-fidelity)).
 - Annotations are reviewed by a second contributor before a dataset version is released.
 
 ## Sourcing Rules

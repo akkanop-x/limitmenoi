@@ -105,6 +105,8 @@ flowchart LR
 
 ## Sensitive Output Handling
 
+*All content in this section is **Proposed**.*
+
 **Detection classes (Proposed):**
 
 - Environment-variable assignments whose names suggest secrets (for example names containing `TOKEN`, `SECRET`, `PASSWORD`, `KEY`).
@@ -122,6 +124,8 @@ flowchart LR
 | Session storage | Not stored (`persist_content = false`); never stored in plaintext analytics even when content persistence is enabled |
 
 ## Resource Limits & Input Validation
+
+*All content in this section is **Proposed**.*
 
 | Control | Behavior | Default |
 |---|---|---|
