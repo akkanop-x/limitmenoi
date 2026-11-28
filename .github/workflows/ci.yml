@@ -6,6 +6,17 @@ on:
     branches: [main]
 
 jobs:
+  git-workflow:
+    name: Git workflow check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: bash scripts/check-git.sh "${{ github.head_ref }}" "origin/${{ github.base_ref }}"
+
   docs:
     name: Docs check
     runs-on: ubuntu-latest

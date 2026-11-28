@@ -19,7 +19,7 @@ All work goes through Git. No change is finished until it is committed on a bran
 
 ### 2.1 Branches
 
-- **Never commit directly to `main`.** `main` changes only through reviewed pull requests. The pre-commit hook blocks commits on `main`.
+- **Never commit directly to `main`.** `main` changes only through reviewed pull requests. See §2.5 for how this is enforced.
 - Create one branch per unit of work, named `<type>/<short-kebab-description>`:
 
 | Type | Use for |
@@ -41,7 +41,7 @@ All work goes through Git. No change is finished until it is committed on a bran
   - `feat(engine): add hash-based duplicate detection`
   - `test(rules): cover preservation of test-failure blocks`
   - `docs(architecture): specify policy engine exclusions`
-- Scope is a crate or area: `core`, `engine`, `adapters`, `runtime`, `storage`, `cli`, `config`, `docs`, `bench`, `ci`.
+- Scope is a crate or area, for example `core`, `engine`, `adapters`, `runtime`, `storage`, `cli`, `config`, `bench`, `ci`, or a docs section (`architecture`, `integrations`, `benchmarks`). Use lowercase.
 - Keep commits small and atomic. Each commit should build and pass the checks in §3.
 - Commit the tests together with the code they cover (or before it). Never in a later "add tests" commit.
 - Commit `Cargo.lock` (this is a workspace with a binary crate).
@@ -67,6 +67,20 @@ Every PR to `main` must:
 
 Open an issue before a large architectural change (README "Contributing").
 
+### 2.5 Enforcement
+
+These rules apply whether or not a tool enforces them. Agents must follow them even in a fresh clone where the hooks are not yet enabled.
+
+| Layer | What it enforces | Requires |
+|---|---|---|
+| `.githooks/pre-commit` | Branch name (blocks `main`/`master` and names not matching `<type>/<description>`); docs and Rust checks (§3.1) | `git config core.hooksPath .githooks` once per clone. **Agents: run this before your first commit in a clone.** |
+| `.githooks/commit-msg` | Conventional Commits subject | Same as above |
+| CI `git-workflow` job | Branch name and every commit subject in the PR (`scripts/check-git.sh`) | Runs on every pull request |
+| CI `docs` and `rust` jobs | §3.1 checks | Runs on every pull request and push to `main` |
+| GitHub branch protection on `main` | No direct pushes; PR required; CI checks required before merge | Configured by a repository admin in GitHub settings (not stored in this repository) |
+
+Run the Git check manually with `bash scripts/check-git.sh "$(git branch --show-current)" main`.
+
 ---
 
 ## 3. Testing (Mandatory)
@@ -85,7 +99,7 @@ Run all applicable commands before every commit and before claiming a task is co
 | Tests | `cargo test --workspace` | Once `Cargo.toml` exists |
 | Benchmarks | `cargo bench` | When changing optimization logic or performance-sensitive code |
 
-The pre-commit hook ([.githooks/pre-commit](.githooks/pre-commit)) and CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) run these automatically. Enable the hook once per clone:
+The pre-commit hook ([.githooks/pre-commit](.githooks/pre-commit)) and CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) run the Docs, Format, Lint and Tests rows automatically. Benchmarks are run manually. The hook only runs once it is enabled, once per clone:
 
 ```bash
 git config core.hooksPath .githooks

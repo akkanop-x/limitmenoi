@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # TokenMeNoi pre-commit hook. Enable with: git config core.hooksPath .githooks
-# Enforces AGENTS.md §2 (no commits on main) and §3 (checks must pass).
+# Enforces AGENTS.md §2 (branch rules) and §3 (checks must pass).
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
-if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
-  echo "pre-commit: direct commits to '$branch' are not allowed (AGENTS.md §2.1). Create a branch: git switch -c <type>/<description>" >&2
+echo "pre-commit: branch check"
+# Empty commit range: only the branch name is checked here; commit-msg checks the subject.
+bash scripts/check-git.sh "$branch" HEAD HEAD || {
+  echo "pre-commit: create a branch first: git switch -c <type>/<description>" >&2
   exit 1
-fi
+}
 
 echo "pre-commit: docs check"
 bash scripts/check-docs.sh || exit 1
