@@ -81,6 +81,8 @@ These rules apply whether or not a tool enforces them. Agents must follow them e
 
 Run the Git check manually with `bash scripts/check-git.sh "$(git branch --show-current)" main`.
 
+Setting up a specific agent (Claude Code, Codex CLI, OpenCode, Gemini CLI, Cursor, Aider, or another) to follow these rules is covered in [docs/contributing/ai-agents.md](docs/contributing/ai-agents.md). In particular, **Aider skips Git hooks by default** and must be configured.
+
 ---
 
 ## 3. Testing (Mandatory)

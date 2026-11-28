@@ -17,6 +17,7 @@ These documents expand the project [README.md](../README.md) into design specifi
 | **A Rust contributor** | [AGENTS.md](../AGENTS.md) → [Workspace & crates](architecture/workspace-and-crates.md) → [Configuration](architecture/configuration.md) → the subsystem for your [roadmap phase](roadmap.md) |
 | **An adapter author** | [Adapter interface](integrations/adapter-interface.md) → [Communication protocol](integrations/communication-protocol.md) → your agent's doc or [custom adapters](integrations/custom-adapters.md) |
 | **A benchmark contributor** | [Methodology](benchmarks/methodology.md) → [Metrics](benchmarks/metrics.md) → [Datasets](benchmarks/datasets.md) |
+| **Using an AI coding agent** | [AGENTS.md](../AGENTS.md) → [AI agent setup](contributing/ai-agents.md) |
 | **A security reviewer** | [Security & privacy](architecture/security-and-privacy.md) → [Communication protocol](integrations/communication-protocol.md) → [Session Manager](architecture/subsystems/session-manager.md) |
 
 ## All Documents
@@ -37,6 +38,10 @@ These documents expand the project [README.md](../README.md) into design specifi
 **Benchmarks** — [index](benchmarks/README.md)
 
 - [methodology.md](benchmarks/methodology.md) · [metrics.md](benchmarks/metrics.md) · [datasets.md](benchmarks/datasets.md)
+
+**Contributing**
+
+- [contributing/ai-agents.md](contributing/ai-agents.md) — setting up Claude Code, Codex CLI, OpenCode, Gemini CLI, Cursor, Aider, or other agents to follow AGENTS.md; Git hooks and branch protection
 
 **Planning**
 

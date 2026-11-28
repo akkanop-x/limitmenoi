@@ -16,6 +16,9 @@ fail=0
 report() { echo "FAIL [$1] $2"; fail=1; }
 
 BANNER='Status: Design specification — Planning / Pre-development'
+# Contributor guides (docs/contributing/) describe tooling that exists today,
+# so they use their own banner and cite sources instead of README traceability.
+GUIDE_BANNER='Status: Contributor guide'
 
 REQUIRED=(
   docs/README.md
@@ -46,6 +49,7 @@ REQUIRED=(
   docs/benchmarks/methodology.md
   docs/benchmarks/datasets.md
   docs/benchmarks/metrics.md
+  docs/contributing/ai-agents.md
 )
 
 for f in "${REQUIRED[@]}"; do
@@ -55,9 +59,17 @@ done
 mapfile -t DOCS < <(find docs -name '*.md' -not -path 'docs/superpowers/*' 2>/dev/null | sort)
 
 for f in "${DOCS[@]}"; do
-  grep -qF "$BANNER" "$f"          || report banner "$f"
-  grep -q '^## Open Questions' "$f" || report open-questions "$f"
-  grep -q '^## Traceability' "$f"   || report traceability "$f"
+  case "$f" in
+    docs/contributing/*)
+      grep -qF "$GUIDE_BANNER" "$f" || report banner "$f"
+      grep -q '^## Sources' "$f"     || report sources "$f"
+      ;;
+    *)
+      grep -qF "$BANNER" "$f"          || report banner "$f"
+      grep -q '^## Open Questions' "$f" || report open-questions "$f"
+      grep -q '^## Traceability' "$f"   || report traceability "$f"
+      ;;
+  esac
 
   if out=$(grep -nE '[0-9]+(\.[0-9]+)? ?%|\b[0-9]+ ?(ms|MB|KB|GB)\b' "$f"); then
     while IFS= read -r l; do report figure "$f:$l"; done <<<"$out"
