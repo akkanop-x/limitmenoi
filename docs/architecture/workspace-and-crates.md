@@ -23,6 +23,7 @@ TokenMeNoi/
 ├── crates/
 │   ├── tokenmenoi-core/
 │   │   ├── src/
+│   │   │   ├── analytics/
 │   │   │   ├── context/
 │   │   │   ├── policy/
 │   │   │   ├── rules/
@@ -75,16 +76,17 @@ TokenMeNoi/
 
 ### `tokenmenoi-core`
 
-- **Modules:** `context/`, `policy/`, `rules/`, `session/`
-- **Responsibility:** domain model and decision-making that is independent of any agent. Shared types (**Proposed:** `ContentItem`, `ContentKind`, `PolicyLevel`, `OptimizationResult`, `SessionId`), policy resolution, rule definitions, context management, session state.
-- **Hosts:** [TokenMeNoi Core](subsystems/core.md), [Context Engine](subsystems/context-engine.md), [Policy Engine](subsystems/policy-engine.md), [Rule Engine](subsystems/rule-engine.md), [Session Manager](subsystems/session-manager.md).
+- **Modules:** `analytics/`, `context/`, `policy/`, `rules/`, `session/`
+- **Responsibility:** domain model and decision-making that is independent of any agent. Shared types (**Proposed:** `ContentItem`, `ContentKind`, `PolicyLevel`, `OptimizationResult`, `SessionId`), the pipeline contract (`Stage`, `StagedPipeline`, `EventSink` — [OQ-04](open-questions.md#oq-04)), policy resolution, rule definitions, context management, session state, analytics aggregation ([OQ-03](open-questions.md#oq-03)).
+- **No Tokio:** `tokenmenoi-core` is synchronous. Timeouts, panic isolation and the async event channel live in `tokenmenoi-runtime`.
+- **Hosts:** [TokenMeNoi Core](subsystems/core.md), [Context Engine](subsystems/context-engine.md), [Policy Engine](subsystems/policy-engine.md), [Rule Engine](subsystems/rule-engine.md), [Session Manager](subsystems/session-manager.md), [Analytics Engine](subsystems/analytics-engine.md).
 - **Tech:** Serde, Tracing.
 
 ### `tokenmenoi-engine`
 
 - **Modules:** `optimizer/`, `dedup/`, `estimator/`, `output/`
-- **Responsibility:** content-transforming and measuring algorithms: the optimizer pipeline steps, deduplication, token estimation, and tool-output reduction.
-- **Hosts:** [Deduplication Engine](subsystems/deduplication-engine.md), [Token Estimator](subsystems/token-estimator.md), [Output Engine](subsystems/output-engine.md), optimizer pipeline steps (boundary with Core: [OQ-04](open-questions.md#oq-04)).
+- **Responsibility:** content-transforming and measuring algorithms: deduplication, token estimation, and tool-output reduction. `optimizer/` implements the Core's `Stage` trait for each of them and builds the stage list for a policy level ([OQ-04](open-questions.md#oq-04)).
+- **Hosts:** [Deduplication Engine](subsystems/deduplication-engine.md), [Token Estimator](subsystems/token-estimator.md), [Output Engine](subsystems/output-engine.md), concrete pipeline stages (`optimizer/`).
 - **Tech:** Serde, Tracing.
 
 ### `tokenmenoi-adapters`
@@ -97,15 +99,15 @@ TokenMeNoi/
 ### `tokenmenoi-runtime`
 
 - **Modules:** `api/`, `hooks/`, `ipc/`
-- **Responsibility:** the background service process. Tokio runtime, service lifecycle, the Axum local HTTP API, hook entrypoints, and local IPC (named pipes / Unix domain sockets). Wires adapters, core, engine, and storage together.
+- **Responsibility:** the background service process. Tokio runtime, service lifecycle, the Axum local HTTP API, hook entrypoints, and local IPC (named pipes / Unix domain sockets). Wires adapters, core, engine, and storage together: builds the Core's `StagedPipeline` from the engine's stages, enforces `service.optimization_timeout` and panic isolation (fail-open), and implements `EventSink` with a Tokio broadcast channel that feeds analytics and session history.
 - **Hosts:** [communication protocol](../integrations/communication-protocol.md), service lifecycle ([Core](subsystems/core.md#service-lifecycle-phase-1)).
 - **Tech:** Tokio, Axum, Serde, Tracing.
 
 ### `tokenmenoi-storage`
 
 - **Modules:** `database/`, `filesystem/`
-- **Responsibility:** persistence. SQLite for sessions, optimization history, and analytics records. Filesystem for configuration and local artifacts. Retention enforcement.
-- **Tech:** SQLite via Rusqlite or SQLx (undecided — [OQ-02](open-questions.md#oq-02)), Serde.
+- **Responsibility:** persistence. SQLite for sessions, optimization history, and analytics aggregates. Filesystem for configuration and local artifacts. Retention enforcement (defaults: [OQ-11](open-questions.md#oq-11)). Database-library types never appear in this crate's public API.
+- **Tech:** SQLite via Rusqlite with the `bundled` feature ([OQ-02](open-questions.md#oq-02)), Serde. Blocking calls run off the async runtime.
 
 ### `tokenmenoi-cli`
 
@@ -140,7 +142,7 @@ These rules keep each subsystem independently testable (Design Philosophy #6).
 
 | Subsystem | Crate | Module |
 |---|---|---|
-| TokenMeNoi Core | `tokenmenoi-core` (+ `optimizer/` in engine — [OQ-04](open-questions.md#oq-04)) | `lib.rs` |
+| TokenMeNoi Core | `tokenmenoi-core` (pipeline contract); stages in `tokenmenoi-engine` `optimizer/` ([OQ-04](open-questions.md#oq-04)) | `lib.rs` |
 | Context Engine | `tokenmenoi-core` | `context/` |
 | Output Engine | `tokenmenoi-engine` | `output/` |
 | Token Estimator | `tokenmenoi-engine` | `estimator/` |
@@ -148,7 +150,7 @@ These rules keep each subsystem independently testable (Design Philosophy #6).
 | Rule Engine | `tokenmenoi-core` | `rules/` |
 | Policy Engine | `tokenmenoi-core` | `policy/` |
 | Session Manager | `tokenmenoi-core` (persistence via `tokenmenoi-storage`) | `session/` |
-| Analytics Engine | **Unassigned** — see [OQ-03](open-questions.md#oq-03) | — |
+| Analytics Engine | `tokenmenoi-core` (persistence via `tokenmenoi-storage`) — [OQ-03](open-questions.md#oq-03) | `analytics/` |
 
 ## Shared Dependencies (Proposed)
 
@@ -158,7 +160,7 @@ These rules keep each subsystem independently testable (Design Philosophy #6).
 | Serde | Serialization of config, API messages, stored records | all crates |
 | Clap | CLI parsing | cli |
 | Axum | Local HTTP API | runtime |
-| SQLite (Rusqlite or SQLx) | Local database | storage |
+| SQLite (Rusqlite, `bundled`) | Local database | storage |
 | TOML (via Serde) | Configuration files | core (config types), cli, runtime |
 | Tracing | Structured logging and diagnostics | all crates |
 
@@ -176,9 +178,7 @@ Mandatory test rules are in [AGENTS.md](../../AGENTS.md) §3.
 
 ## Open Questions
 
-- [OQ-02](open-questions.md#oq-02) — Rusqlite or SQLx.
-- [OQ-03](open-questions.md#oq-03) — Analytics Engine crate home.
-- [OQ-04](open-questions.md#oq-04) — Core vs `optimizer/` pipeline ownership.
+None open for this document. Resolved decisions it depends on: [OQ-02](open-questions.md#oq-02) (Rusqlite), [OQ-03](open-questions.md#oq-03) (`analytics/` in core), [OQ-04](open-questions.md#oq-04) (pipeline ownership).
 
 ## Traceability
 

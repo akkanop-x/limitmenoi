@@ -264,7 +264,7 @@ TokenMeNoi will primarily be developed using Rust.
 | **CLI** | Clap |
 | **Local API** | Axum |
 | **Database** | SQLite |
-| **Database Access** | Rusqlite or SQLx |
+| **Database Access** | Rusqlite |
 | **Configuration** | TOML |
 | **Logging** | Tracing |
 | **Testing** | Rust Test Framework |
@@ -291,6 +291,7 @@ TokenMeNoi/
 ├── crates/
 │   ├── tokenmenoi-core/
 │   │   ├── src/
+│   │   │   ├── analytics/
 │   │   │   ├── context/
 │   │   │   ├── policy/
 │   │   │   ├── rules/

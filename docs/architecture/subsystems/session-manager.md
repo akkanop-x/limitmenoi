@@ -148,9 +148,9 @@ Active/dormant/ended session counts, items per session, recoveries performed, re
 
 ## Open Questions
 
-- [OQ-11](../open-questions.md#oq-11) — retention defaults.
-- [OQ-02](../open-questions.md#oq-02) — database access library.
 - Session ID sources per agent — [OQ-07](../open-questions.md#oq-07), [OQ-08](../open-questions.md#oq-08), [OQ-09](../open-questions.md#oq-09).
+
+Resolved decisions this document depends on: [OQ-11](../open-questions.md#oq-11) (session retention `"7d"`), [OQ-02](../open-questions.md#oq-02) (Rusqlite).
 
 ## Traceability
 

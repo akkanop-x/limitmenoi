@@ -46,7 +46,7 @@ The Core does not change its own behavior by level. It passes the resolved `Poli
 
 ## Preservation Invariants
 
-1. **Fail-open:** if any stage returns an error, panics (caught at the task boundary), or exceeds `service.optimization_timeout`, the Core returns the **original content unchanged** and records a pass-through event.
+1. **Fail-open:** if any stage returns an error, panics, or exceeds `service.optimization_timeout`, the **original content is returned unchanged** and a pass-through event is recorded. `StagedPipeline` handles stage errors; `tokenmenoi-runtime` handles timeouts and panics at the task boundary and builds the same pass-through result ([OQ-04](../open-questions.md#oq-04)).
 2. **Protections first:** policy exclusions and protected spans are resolved before any transforming stage runs, and every stage receives them.
 3. **Determinism:** for the same input, configuration, and session state, the pipeline produces the same output. No stage may depend on randomness or wall-clock time for its content decisions.
 4. **No history ownership:** the Core never instructs an adapter to delete or rewrite an agent's conversation history.
@@ -74,9 +74,23 @@ pub struct OptimizationResult {
     pub preserved: Vec<PreservedSpan>,
 }
 
-pub trait Pipeline {
-    /// Never returns an error to the caller: failures produce a pass-through result.
-    async fn optimize(&self, item: ContentItem) -> OptimizationResult;
+/// One pipeline stage. Implemented in `tokenmenoi-engine/src/optimizer/` (OQ-04).
+pub trait Stage: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn apply(&self, ctx: &StageContext, content: StageInput) -> Result<StageOutput, StageError>;
+}
+
+/// Synchronous orchestrator owned by the Core. Runs stages in a fixed order.
+pub struct StagedPipeline { stages: Vec<Box<dyn Stage>>, events: Box<dyn EventSink> }
+
+impl StagedPipeline {
+    /// Never returns an error to the caller: a stage error produces a pass-through result.
+    pub fn optimize(&self, item: ContentItem) -> OptimizationResult;
+}
+
+/// Event output. The runtime implements it with a Tokio broadcast channel.
+pub trait EventSink: Send + Sync {
+    fn emit(&self, event: CoreEvent);
 }
 
 pub enum CoreEvent {
@@ -90,7 +104,7 @@ pub enum CoreEvent {
 
 ## Internal Event Management (Proposed)
 
-The Core publishes `CoreEvent`s on an in-process channel (Tokio broadcast). Subscribers include the Analytics Engine (metrics), the Session Manager (optimization history), and Tracing (diagnostics). Events carry identifiers and metrics, **never content bodies**, so sensitive output does not leak through the event bus.
+The Core publishes `CoreEvent`s through the `EventSink` trait. `tokenmenoi-runtime` implements it with an in-process Tokio broadcast channel, so `tokenmenoi-core` itself does not depend on Tokio ([OQ-04](../open-questions.md#oq-04)). Subscribers include the Analytics Engine (metrics), the Session Manager (optimization history), and Tracing (diagnostics). Events carry identifiers and metrics, **never content bodies**, so sensitive output does not leak through the event bus.
 
 ## Service Lifecycle (Phase 1)
 
@@ -120,7 +134,7 @@ README Phase 1: "Establish logging and error handling".
 
 ## Crate & Module Location
 
-`tokenmenoi-core` (`lib.rs`). Pipeline step implementations relate to `tokenmenoi-engine/src/optimizer/` — the boundary is open ([OQ-04](../open-questions.md#oq-04)). Service lifecycle lives in `tokenmenoi-runtime`. See [workspace-and-crates.md](../workspace-and-crates.md).
+`tokenmenoi-core` (`lib.rs`): the `Stage` and `EventSink` traits and `StagedPipeline`. Concrete stages live in `tokenmenoi-engine/src/optimizer/`. Timeout, panic isolation, the event channel and the service lifecycle live in `tokenmenoi-runtime` ([OQ-04](../open-questions.md#oq-04)). See [workspace-and-crates.md](../workspace-and-crates.md).
 
 ## Configuration
 
@@ -142,8 +156,8 @@ Per item: total pipeline latency, per-stage latency, outcome (`optimized` / `pas
 
 ## Testing Strategy
 
-- Unit: stage ordering, protections passed to every stage, determinism (run twice, compare).
-- Fault injection: a stage that errors, panics, or sleeps past the timeout → original content returned.
+- Unit (`tokenmenoi-core`, with test stages): stage ordering, protections passed to every stage, determinism (run twice, compare), a stage error → original content returned.
+- Fault injection (`tokenmenoi-runtime`): a stage that panics or exceeds the timeout → original content returned. Timeout tests run on Tokio's paused test clock, so they do not depend on wall-clock timing.
 - Integration (`tests/`): full pipeline over fixture inputs at each policy level.
 - See [AGENTS.md](../../../AGENTS.md) §3.4.
 
@@ -153,7 +167,6 @@ Phase 1 — Foundation: workspace, configuration, service lifecycle, logging and
 
 ## Open Questions
 
-- [OQ-04](../open-questions.md#oq-04) — Core vs `optimizer/` ownership.
 - [OQ-14](../open-questions.md#oq-14) — optimization timeout and input-size defaults.
 
 ## Traceability
