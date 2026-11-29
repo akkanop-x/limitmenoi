@@ -275,54 +275,66 @@ async fn reload_after_shutdown_is_refused() {
 
 // --- cases raised by the ECC reviews of PR #7 ---
 
-#[tokio::test(start_paused = true)]
-async fn timed_out_item_is_marked_abandoned() {
-    let (make, mut entered, release) = blocking();
-    let (service, _) = start_with("[service]\noptimization_timeout = \"2s\"\n", make);
-    let pending = tokio::spawn({
-        let service = service.clone();
-        async move { service.optimize(item("original")).await }
-    });
-    entered.recv().await.unwrap();
-    tokio::time::advance(std::time::Duration::from_secs(3)).await;
-    pending.await.unwrap();
+/// A stage that always fails, so the pipeline itself passes through.
+struct Fails;
 
-    assert!(
-        service
-            .inner
-            .abandoned
-            .lock()
-            .unwrap()
-            .contains(&ItemId::new("item-1"))
+impl Stage for Fails {
+    fn name(&self) -> &'static str {
+        "fails"
+    }
+    fn apply(&self, _: &StageContext, _: &str) -> Result<StageOutput, StageError> {
+        Err(StageError::new("injected"))
+    }
+}
+
+fn outcomes(rec: &Recorder) -> Vec<CoreEvent> {
+    rec.events()
+        .into_iter()
+        .filter(|e| !matches!(e, CoreEvent::ItemReceived { .. }))
+        .collect()
+}
+
+#[tokio::test]
+async fn each_item_gets_exactly_one_outcome_event() {
+    let (service, rec) = start_with("", || Box::new(Tag));
+    service.optimize(item("x")).await;
+    assert_eq!(
+        outcomes(&rec),
+        [CoreEvent::ItemOptimized {
+            item: ItemId::new("item-1")
+        }]
     );
-    drop(release);
+
+    let (service, rec) = start_with("", || Box::new(Fails));
+    service.optimize(item("x")).await;
+    assert_eq!(
+        outcomes(&rec),
+        [CoreEvent::ItemPassedThrough {
+            item: ItemId::new("item-1"),
+            reason: PassThroughReason::StageError {
+                stage: Some("fails")
+            },
+        }]
+    );
 }
 
 #[test]
-fn pipeline_sink_mutes_the_late_outcome_of_an_abandoned_item() {
+fn pipeline_sink_forwards_progress_but_not_outcomes() {
     let rec = Recorder::default();
-    let abandoned = Arc::new(Mutex::new(std::collections::HashSet::new()));
-    abandoned.lock().unwrap().insert(ItemId::new("late"));
-    let sink = PipelineSink {
-        events: Arc::new(rec.clone()),
-        abandoned: Arc::clone(&abandoned),
-    };
+    let sink = PipelineSink(Arc::new(rec.clone()));
+    let id = ItemId::new("late");
 
-    sink.emit(CoreEvent::ItemOptimized {
-        item: ItemId::new("late"),
-    });
-    sink.emit(CoreEvent::ItemOptimized {
-        item: ItemId::new("other"),
+    sink.emit(CoreEvent::ItemReceived { item: id.clone() });
+    sink.emit(CoreEvent::ItemOptimized { item: id.clone() });
+    sink.emit(CoreEvent::ItemPassedThrough {
+        item: id.clone(),
+        reason: PassThroughReason::StageError { stage: None },
     });
 
-    assert_eq!(
-        rec.events(),
-        [CoreEvent::ItemOptimized {
-            item: ItemId::new("other")
-        }],
-        "only the abandoned item's outcome is muted"
-    );
-    assert!(abandoned.lock().unwrap().is_empty(), "the mark is cleared");
+    // A pipeline abandoned after a timeout may finish later; only the
+    // service reports outcomes, so its late result can never contradict
+    // the Timeout the agent received.
+    assert_eq!(rec.events(), [CoreEvent::ItemReceived { item: id }]);
 }
 
 #[tokio::test]

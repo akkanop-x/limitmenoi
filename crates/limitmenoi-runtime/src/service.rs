@@ -6,13 +6,12 @@
 //! shutdown. A startup failure (invalid configuration) never produces a
 //! `Service`; the caller reports it and exits.
 
-use std::collections::HashSet;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use limitmenoi_core::config::{Config, ConfigError};
 use limitmenoi_core::{
-    ContentItem, CoreEvent, EventSink, ItemId, OptimizationResult, PassThroughReason,
+    ContentItem, CoreEvent, EventSink, ItemId, OptimizationResult, Outcome, PassThroughReason,
     StagedPipeline,
 };
 
@@ -65,35 +64,19 @@ impl EventSink for LogEvents {
     }
 }
 
-/// The sink each pipeline publishes to. Forwards to the service's sink,
-/// except the late outcome of an item the service already reported as
-/// timed out: a pipeline abandoned on its blocking thread may still finish
-/// and emit `ItemOptimized`, which would contradict the `Timeout` the agent
-/// actually got.
-struct PipelineSink {
-    events: Arc<dyn EventSink>,
-    abandoned: Arc<Mutex<HashSet<ItemId>>>,
-}
+/// The sink each pipeline publishes to. Forwards progress events but drops
+/// outcome events (`ItemOptimized`, `ItemPassedThrough`): the service emits
+/// exactly one outcome per item itself, once it knows what the agent
+/// actually receives. A pipeline abandoned after a timeout may finish later,
+/// and its outcome must not contradict the `Timeout` already reported.
+struct PipelineSink(Arc<dyn EventSink>);
 
 impl EventSink for PipelineSink {
     fn emit(&self, event: CoreEvent) {
-        let outcome_of = match &event {
-            CoreEvent::ItemOptimized { item } | CoreEvent::ItemPassedThrough { item, .. } => {
-                Some(item)
-            }
-            _ => None,
-        };
-        if let Some(item) = outcome_of {
-            let was_abandoned = self
-                .abandoned
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(item);
-            if was_abandoned {
-                return;
-            }
+        match event {
+            CoreEvent::ItemOptimized { .. } | CoreEvent::ItemPassedThrough { .. } => {}
+            other => self.0.emit(other),
         }
-        self.events.emit(event);
     }
 }
 
@@ -111,8 +94,6 @@ struct Inner {
     /// Held for reading by every in-flight item; shutdown takes it for
     /// writing, so it waits until they have all finished.
     in_flight: tokio::sync::RwLock<()>,
-    /// Items that timed out while their pipeline kept running.
-    abandoned: Arc<Mutex<HashSet<ItemId>>>,
 }
 
 /// The running LimitMeNoi service. Cheap to clone.
@@ -129,12 +110,7 @@ impl Service {
         build: impl Fn(&Config, Box<dyn EventSink>) -> StagedPipeline + Send + Sync + 'static,
         events: Arc<dyn EventSink>,
     ) -> Self {
-        let abandoned = Arc::new(Mutex::new(HashSet::new()));
-        let sink = PipelineSink {
-            events: Arc::clone(&events),
-            abandoned: Arc::clone(&abandoned),
-        };
-        let pipeline = build(&config, Box::new(sink));
+        let pipeline = build(&config, Box::new(PipelineSink(Arc::clone(&events))));
         let service = Self {
             inner: Arc::new(Inner {
                 state: Mutex::new(ServiceState::Starting),
@@ -145,7 +121,6 @@ impl Service {
                 build: Box::new(build),
                 events,
                 in_flight: tokio::sync::RwLock::new(()),
-                abandoned,
             }),
         };
         service.set_state(ServiceState::Ready);
@@ -186,10 +161,7 @@ impl Service {
         let _restore = RestoreReady(self);
         match next {
             Ok(config) => {
-                let events = Box::new(PipelineSink {
-                    events: Arc::clone(&self.inner.events),
-                    abandoned: Arc::clone(&self.inner.abandoned),
-                });
+                let events = Box::new(PipelineSink(Arc::clone(&self.inner.events)));
                 let pipeline = Arc::new((self.inner.build)(&config, events));
                 *self
                     .inner
@@ -240,24 +212,32 @@ impl Service {
         let joined = match active.config.service.optimization_timeout {
             Some(limit) => match tokio::time::timeout(limit.as_duration(), task).await {
                 Ok(joined) => joined,
-                Err(_elapsed) => {
-                    self.inner
-                        .abandoned
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .insert(fallback.id.clone());
-                    return self.pass_through(fallback, PassThroughReason::Timeout);
-                }
+                Err(_elapsed) => return self.pass_through(fallback, PassThroughReason::Timeout),
             },
             None => task.await,
         };
         match joined {
-            Ok(result) => result,
+            Ok(result) => {
+                self.emit_outcome(fallback.id, &result);
+                result
+            }
             // The stage that panicked is unknown at this boundary.
             Err(_panic) => {
                 self.pass_through(fallback, PassThroughReason::StageError { stage: None })
             }
         }
+    }
+
+    /// Emits the single outcome event for a result the pipeline produced.
+    fn emit_outcome(&self, item: ItemId, result: &OptimizationResult) {
+        let event = match &result.outcome {
+            Outcome::Optimized => CoreEvent::ItemOptimized { item },
+            Outcome::PassedThrough(reason) => CoreEvent::ItemPassedThrough {
+                item,
+                reason: reason.clone(),
+            },
+        };
+        self.inner.events.emit(event);
     }
 
     /// Logs and records a pass-through and returns the original content.

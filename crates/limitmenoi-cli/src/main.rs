@@ -118,13 +118,14 @@ async fn wait_for_shutdown(service: &Service, args: &ConfigArgs) {
 #[cfg(unix)]
 fn reload(service: &Service, args: &ConfigArgs) {
     match cli::load_config(args, filesystem::default_config_path()) {
-        // Invalid configurations are logged by Service::reload itself.
-        Ok(config) => match service.reload(Ok(config)) {
-            Err(limitmenoi_runtime::service::ReloadError::NotReady(state)) => {
-                tracing::warn!(?state, "reload ignored: service is not ready");
+        Ok(config) => {
+            // Invalid configurations are logged by Service::reload itself.
+            if let Err(limitmenoi_runtime::service::ReloadError::NotReady(state)) =
+                service.reload(Ok(config))
+            {
+                eprintln!("limitmenoi: reload ignored, service is {state:?}");
             }
-            Ok(()) | Err(_) => {}
-        },
+        }
         Err(error) => {
             eprintln!("limitmenoi: reload failed, keeping the previous configuration: {error}");
         }
