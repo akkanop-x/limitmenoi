@@ -19,24 +19,26 @@ pub enum PolicyLevel {
     Advanced,
 }
 
-/// The kind of content an adapter delivers.
-///
-/// Written in configuration in snake case, for example `"build_log"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ContentKind {
-    /// Output of a terminal command.
-    TerminalOutput,
-    /// Compiler or build-tool log.
-    BuildLog,
-    /// Test-runner output.
-    TestResult,
-    /// Output of a code or text search.
-    SearchResult,
-    /// Contents of a file.
-    FileContent,
-    /// Other agent context.
-    Context,
+code_enum! {
+    /// The kind of content an adapter delivers.
+    ///
+    /// Written in configuration in snake case, for example `"build_log"`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ContentKind {
+        /// Output of a terminal command.
+        TerminalOutput => "terminal_output",
+        /// Compiler or build-tool log.
+        BuildLog => "build_log",
+        /// Test-runner output.
+        TestResult => "test_result",
+        /// Output of a code or text search.
+        SearchResult => "search_result",
+        /// Contents of a file.
+        FileContent => "file_content",
+        /// Other agent context.
+        Context => "context",
+    }
 }
 
 macro_rules! string_id {

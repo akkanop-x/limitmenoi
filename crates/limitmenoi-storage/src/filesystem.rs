@@ -1,4 +1,4 @@
-//! Configuration files on disk.
+//! Configuration files and data directories on disk.
 //!
 //! Resolution order (configuration.md): built-in defaults, the shipped
 //! `config/default.toml`, the user configuration file, then command-line
@@ -65,6 +65,35 @@ pub fn default_config_path_for(
         },
     };
     Some(base.join(APP_DIR).join(CONFIG_FILE))
+}
+
+/// The default `storage.data_dir` for the current platform and environment,
+/// or `None` when the needed environment variable is unset.
+pub fn default_data_dir() -> Option<PathBuf> {
+    default_data_dir_for(Platform::current(), |name| std::env::var_os(name))
+}
+
+/// [`default_data_dir`] for an explicit platform and environment lookup:
+/// `%LOCALAPPDATA%\limitmenoi` (Windows; local, not roaming, data),
+/// `~/Library/Application Support/limitmenoi` (macOS), and
+/// `$XDG_DATA_HOME/limitmenoi`, else `~/.local/share/limitmenoi` (Unix).
+/// Empty or relative environment values are ignored.
+pub fn default_data_dir_for(
+    platform: Platform,
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    let absolute = |name: &str| env(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let base = match platform {
+        Platform::Windows => absolute("LOCALAPPDATA")?,
+        Platform::MacOs => absolute("HOME")?
+            .join("Library")
+            .join("Application Support"),
+        Platform::Unix => match absolute("XDG_DATA_HOME") {
+            Some(dir) => dir,
+            None => absolute("HOME")?.join(".local").join("share"),
+        },
+    };
+    Some(base.join(APP_DIR))
 }
 
 /// Why a configuration file could not be read.
@@ -180,6 +209,41 @@ mod tests {
                     .join("config.toml")
             )
         );
+    }
+
+    #[test]
+    fn data_directories_follow_each_platform_convention() {
+        let local = abs("Local");
+        let home = abs("home");
+        let xdg = abs("xdg-data");
+        let windows = [("LOCALAPPDATA", local.to_str().unwrap())];
+        let home_only = [("HOME", home.to_str().unwrap())];
+        let with_xdg = [
+            ("XDG_DATA_HOME", xdg.to_str().unwrap()),
+            ("HOME", home.to_str().unwrap()),
+        ];
+
+        assert_eq!(
+            default_data_dir_for(Platform::Windows, env(&windows)),
+            Some(local.join("limitmenoi"))
+        );
+        assert_eq!(
+            default_data_dir_for(Platform::MacOs, env(&home_only)),
+            Some(
+                home.join("Library")
+                    .join("Application Support")
+                    .join("limitmenoi")
+            )
+        );
+        assert_eq!(
+            default_data_dir_for(Platform::Unix, env(&with_xdg)),
+            Some(xdg.join("limitmenoi"))
+        );
+        assert_eq!(
+            default_data_dir_for(Platform::Unix, env(&home_only)),
+            Some(home.join(".local").join("share").join("limitmenoi"))
+        );
+        assert_eq!(default_data_dir_for(Platform::Windows, env(&[])), None);
     }
 
     #[test]

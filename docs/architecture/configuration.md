@@ -96,7 +96,7 @@ Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) canno
 
 | Key | Type | Default | Purpose | Subsystem |
 |---|---|---|---|---|
-| `data_dir` | path | platform-specific user data directory | Location of the SQLite database and local files | storage |
+| `data_dir` | path | platform user data directory: `%LOCALAPPDATA%\limitmenoi` (Windows), `~/Library/Application Support/limitmenoi` (macOS), `$XDG_DATA_HOME/limitmenoi` or `~/.local/share/limitmenoi` (Linux) | Location of the SQLite database (`limitmenoi.db`) and local files | storage |
 | `persist_content` | bool | `false` | Whether original/optimized content bodies are stored (metadata only by default) | storage |
 
 ### `[analytics]`

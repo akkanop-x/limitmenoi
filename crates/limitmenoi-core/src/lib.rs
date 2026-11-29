@@ -7,10 +7,14 @@
 //!
 //! See `docs/architecture/subsystems/core.md`.
 
+#[macro_use]
+mod macros;
+
 pub mod config;
 mod model;
 mod pipeline;
 pub mod sensitive;
+pub mod session;
 
 pub use model::{AppliedOperation, ContentItem, ContentKind, ItemId, PolicyLevel, SessionId};
 pub use pipeline::{
