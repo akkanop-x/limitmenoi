@@ -437,3 +437,81 @@ async fn every_item_outcome_is_recorded_once_in_its_session() {
     );
     assert_eq!(items[1].original_bytes, items[1].optimized_bytes);
 }
+
+/// A service recording sessions to a fresh database, and that database.
+fn start_recording(
+    test: &str,
+    toml: &str,
+    stage: impl Fn() -> Box<dyn Stage> + Send + Sync + 'static,
+) -> (
+    Service,
+    crate::sessions::SessionRecorder,
+    std::path::PathBuf,
+) {
+    let dir = std::env::temp_dir()
+        .join("limitmenoi-runtime-tests")
+        .join(format!("{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join(limitmenoi_storage::database::DATABASE_FILE);
+    let recorder = crate::sessions::SessionRecorder::start(
+        Some(path.clone()),
+        std::time::Duration::from_secs(3600),
+    );
+    let service = Service::start_with_sessions(
+        config(toml),
+        move |cfg, events| StagedPipeline::new(cfg.policy.level, vec![stage()], events),
+        Arc::new(Recorder::default()),
+        recorder.sink(),
+    );
+    (service, recorder, path)
+}
+
+fn recorded_outcomes(path: &std::path::Path) -> Vec<limitmenoi_core::session::ItemOutcome> {
+    use limitmenoi_core::session::SessionStore;
+    limitmenoi_storage::database::Database::open(path)
+        .unwrap()
+        .load_items(&SessionId::new("test:s1"))
+        .unwrap()
+        .into_iter()
+        .map(|i| i.outcome)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_stage_panic_is_recorded_as_a_stage_error() {
+    let (service, recorder, path) = start_recording("record-panic", "", || Box::new(Panics));
+
+    service.optimize(item("original")).await;
+    recorder.stop();
+
+    assert_eq!(
+        recorded_outcomes(&path),
+        [limitmenoi_core::session::ItemOutcome::StageError]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timeout_is_recorded_once_and_the_late_result_is_not() {
+    let (make, mut entered, release) = blocking();
+    let (service, recorder, path) = start_recording(
+        "record-timeout",
+        "[service]\noptimization_timeout = \"2s\"\n",
+        make,
+    );
+
+    let pending = tokio::spawn({
+        let service = service.clone();
+        async move { service.optimize(item("original")).await }
+    });
+    assert!(entered.recv().await.is_some(), "stage is running");
+    tokio::time::advance(std::time::Duration::from_secs(3)).await;
+    pending.await.unwrap();
+    // The abandoned pipeline finishes now; its result must not be recorded.
+    drop(release);
+    recorder.stop();
+
+    assert_eq!(
+        recorded_outcomes(&path),
+        [limitmenoi_core::session::ItemOutcome::Timeout]
+    );
+}

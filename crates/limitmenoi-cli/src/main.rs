@@ -49,11 +49,11 @@ fn print_database_path(args: &ConfigArgs) -> ExitCode {
 }
 
 fn purge(args: &PurgeArgs) -> ExitCode {
-    let result =
-        database_path(&args.config).and_then(|path| cli::purge_database(&path, &args.filter()));
+    let result = database_path(&args.config)
+        .and_then(|path| cli::purge_database(&path, &args.filter()).map(|outcome| (path, outcome)));
     match result {
-        Ok(count) => {
-            println!("deleted {count} session(s) and their item records");
+        Ok((path, outcome)) => {
+            println!("{}", cli::purge_message(&path, outcome));
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -115,8 +115,9 @@ fn start(args: ConfigArgs) -> ExitCode {
         config.session.retention.as_duration(),
     );
     runtime.block_on(run(args, config, recorder.sink()));
-    // Writes the records already queued, then stops the writer thread.
-    drop(recorder);
+    // Writes the records already queued, then stops the writer thread
+    // (blocking; this is outside the async runtime).
+    recorder.stop();
     // A pipeline abandoned after a timeout may still be running on a
     // blocking thread; do not wait for it at exit (dropping the runtime
     // would).

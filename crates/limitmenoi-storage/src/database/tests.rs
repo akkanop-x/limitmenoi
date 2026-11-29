@@ -294,3 +294,26 @@ fn opening_a_current_database_twice_at_once_works() {
 
     assert!(second.is_ok(), "{:?}", second.err());
 }
+
+#[test]
+fn a_purge_reports_whether_the_log_was_cleared() {
+    let dir = scratch_dir("checkpoint");
+    let path = dir.join(DATABASE_FILE);
+    let mut db = Database::open(&path).unwrap();
+    db.record_item(&session("a:1", 0), &item("a:1", "i1"))
+        .unwrap();
+    db.record_item(&session("a:2", 0), &item("a:2", "i2"))
+        .unwrap();
+
+    let one = PurgeFilter::Session(SessionId::new("a:1"));
+    let quiet = db.purge_with_report(&one).unwrap();
+    assert_eq!(quiet.deleted, 1);
+    assert!(quiet.log_cleared);
+
+    // Another process reading (the running service) keeps the log in use.
+    let reader = Database::open(&path).unwrap();
+    reader.begin_read();
+    let busy = db.purge_with_report(&PurgeFilter::All).unwrap();
+    assert_eq!(busy.deleted, 1);
+    assert!(!busy.log_cleared);
+}

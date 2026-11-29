@@ -100,7 +100,7 @@ LimitMeNoi/
 ### `limitmenoi-runtime`
 
 - **Modules:** `api/`, `hooks/`, `ipc/`
-- **Responsibility:** the background service process. Tokio runtime, service lifecycle, the Axum local HTTP API, hook entrypoints, and local IPC (named pipes / Unix domain sockets). Wires adapters, core, engine, and storage together: builds the Core's `StagedPipeline` from the engine's stages, enforces `service.optimization_timeout` and panic isolation (fail-open), and implements `EventSink` with a Tokio broadcast channel that feeds analytics and session history. Implemented: `logging`, `service`, and `sessions` (the session writer thread).
+- **Responsibility:** the background service process. Tokio runtime, service lifecycle, the Axum local HTTP API, hook entrypoints, and local IPC (named pipes / Unix domain sockets). Wires adapters, core, engine, and storage together: builds the Core's `StagedPipeline` from the engine's stages, enforces `service.optimization_timeout` and panic isolation (fail-open), and implements `EventSink` with a Tokio broadcast channel that feeds analytics. Session history does not go through the event bus: the service sends each item's record directly to the session writer thread. Implemented: `logging`, `service`, and `sessions` (the session writer thread).
 - **Hosts:** [communication protocol](../integrations/communication-protocol.md), service lifecycle ([Core](subsystems/core.md#service-lifecycle-phase-1)).
 - **Tech:** Tokio, Axum, Serde, Tracing (`tracing-subscriber` for output; `logging` module).
 

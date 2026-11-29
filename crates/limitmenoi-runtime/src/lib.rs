@@ -6,8 +6,8 @@
 //! listeners (dependency rule 4 in `docs/architecture/workspace-and-crates.md`).
 //!
 //! Phase 1 provides [`logging`], the [`service`] lifecycle and session
-//! recording ([`sessions`]). Transports
-//! (local API and IPC) arrive in Phase 3 (OQ-01).
+//! recording ([`sessions`]). Transports (local API and IPC) arrive in
+//! Phase 3 (OQ-01).
 
 pub mod logging;
 pub mod service;

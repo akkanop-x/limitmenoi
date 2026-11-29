@@ -100,7 +100,6 @@ fn parses_every_section() {
         [session]
         retention = "1d"
         [storage]
-        data_dir = "data"
         persist_content = true
         [analytics]
         enabled = false
@@ -131,7 +130,6 @@ fn parses_every_section() {
     assert_eq!(c.dedup.scope, DedupScope::Session);
     assert_eq!(c.estimator.strategy, EstimatorStrategy::Heuristic);
     assert_eq!(c.session.retention, ConfigDuration::from_days(1));
-    assert_eq!(c.storage.data_dir, Some(PathBuf::from("data")));
     assert!(c.storage.persist_content);
     assert!(!c.analytics.enabled);
     assert_eq!(c.security.max_input_bytes, Some(1_048_576));
@@ -352,4 +350,21 @@ fn rejects_sensitive_pattern_matching_the_empty_string() {
     let key = invalid_key(load("[security]\nsensitive_patterns = [\"ok\", \"a*\"]\n"));
 
     assert_eq!(key, "security.sensitive_patterns[1]");
+}
+
+#[test]
+fn rejects_a_relative_data_directory() {
+    // The service and `data purge` could otherwise resolve it against
+    // different working directories and see different databases.
+    let key = invalid_key(load("[storage]\ndata_dir = \"relative/data\"\n"));
+
+    assert_eq!(key, "storage.data_dir");
+}
+
+#[test]
+fn accepts_an_absolute_data_directory() {
+    let dir = std::env::temp_dir().join("limitmenoi-data");
+    let toml = format!("[storage]\ndata_dir = {:?}\n", dir.to_str().unwrap());
+
+    assert_eq!(load(&toml).unwrap().storage.data_dir, Some(dir));
 }

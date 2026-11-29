@@ -72,6 +72,16 @@ impl fmt::Display for DatabaseError {
 
 impl std::error::Error for DatabaseError {}
 
+/// The result of [`Database::purge_with_report`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PurgeReport {
+    /// Sessions deleted.
+    pub deleted: usize,
+    /// Whether the write-ahead log was checkpointed and emptied, so no copy
+    /// of the deleted records remains in it.
+    pub log_cleared: bool,
+}
+
 /// The LimitMeNoi database.
 #[derive(Debug)]
 pub struct Database {
@@ -159,6 +169,33 @@ impl Database {
         tx.commit().map_err(text)
     }
 
+    /// Deletes the sessions `filter` selects, with their items, then
+    /// checkpoints the write-ahead log so the deleted pages are overwritten in
+    /// the database file instead of lingering in the log. Another connection
+    /// reading at the same time (a running service) can keep the checkpoint
+    /// from completing; the report says whether it did.
+    pub fn purge_with_report(&mut self, filter: &PurgeFilter) -> Result<PurgeReport, StoreError> {
+        let deleted = match filter {
+            PurgeFilter::All => self.conn.execute("DELETE FROM sessions", []),
+            PurgeFilter::Session(id) => self
+                .conn
+                .execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()]),
+        }
+        .map_err(store_error)?;
+        // Row: busy (0 or 1), frames in the log, frames checkpointed. In
+        // TRUNCATE mode a completed checkpoint leaves an empty log.
+        let log_cleared = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                Ok(row.get::<_, i64>(0)? == 0 && row.get::<_, i64>(1)? <= 0)
+            })
+            .map_err(store_error)?;
+        Ok(PurgeReport {
+            deleted,
+            log_cleared,
+        })
+    }
+
     fn load_operations(&self, item: i64) -> rusqlite::Result<Vec<RecordedOperation>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT stage, operation FROM item_operations WHERE item = ?1 ORDER BY position",
@@ -207,6 +244,15 @@ impl Database {
                 })
             })
             .unwrap()
+    }
+
+    #[cfg(test)]
+    fn begin_read(&self) {
+        self.conn.execute_batch("BEGIN").unwrap();
+        let _: i64 = self
+            .conn
+            .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
+            .unwrap();
     }
 
     #[cfg(test)]
@@ -325,27 +371,9 @@ impl SessionStore for Database {
             .map_err(store_error)
     }
 
-    /// Deletes the selected sessions, then checkpoints the write-ahead log so
-    /// the deleted pages are overwritten in the database file instead of
-    /// lingering in the log. The checkpoint is best effort: another
-    /// connection reading at the same time can keep it from completing.
+    /// See [`Database::purge_with_report`].
     fn purge(&mut self, filter: &PurgeFilter) -> Result<usize, StoreError> {
-        let deleted = match filter {
-            PurgeFilter::All => self.conn.execute("DELETE FROM sessions", []),
-            PurgeFilter::Session(id) => self
-                .conn
-                .execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()]),
-        }
-        .map_err(store_error)?;
-        if deleted > 0 {
-            let checkpoint = self
-                .conn
-                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
-            if let Err(error) = checkpoint {
-                tracing::debug!(error = %error, "write-ahead log checkpoint after purge did not run");
-            }
-        }
-        Ok(deleted)
+        self.purge_with_report(filter).map(|report| report.deleted)
     }
 }
 

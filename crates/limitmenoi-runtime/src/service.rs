@@ -11,12 +11,47 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use limitmenoi_core::config::{Config, ConfigError};
 use limitmenoi_core::session::{ItemRecord, Timestamp};
+use limitmenoi_core::{
+    ContentItem, ContentKind, CoreEvent, EventSink, ItemId, OptimizationResult, Outcome,
+    PassThroughReason, SessionId, StagedPipeline,
+};
 
 use crate::sessions::SessionSink;
-use limitmenoi_core::{
-    ContentItem, CoreEvent, EventSink, OptimizationResult, Outcome, PassThroughReason,
-    StagedPipeline,
-};
+
+/// What identifies an item, without its content.
+struct ItemIdentity {
+    id: ItemId,
+    session_id: SessionId,
+    kind: ContentKind,
+}
+
+impl ItemIdentity {
+    fn of(item: &ContentItem) -> Self {
+        Self {
+            id: item.id.clone(),
+            session_id: item.session_id.clone(),
+            kind: item.kind,
+        }
+    }
+
+    /// Separates an item into its identity and its content.
+    fn split(item: ContentItem) -> (Self, String) {
+        let ContentItem {
+            id,
+            session_id,
+            kind,
+            body,
+        } = item;
+        (
+            Self {
+                id,
+                session_id,
+                kind,
+            },
+            body,
+        )
+    }
+}
 
 /// Lifecycle state of a [`Service`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,7 +280,7 @@ impl Service {
         };
         match joined {
             Ok(result) => {
-                self.finish(&fallback, &result);
+                self.finish(&ItemIdentity::of(&fallback), &result);
                 result
             }
             // The stage that panicked is unknown at this boundary.
@@ -255,10 +290,13 @@ impl Service {
         }
     }
 
-    /// Reports the single outcome of `item`: the outcome event, and the
+    /// Reports the single outcome of an item: the outcome event, and the
     /// item record in its session. Called once per item, with the result the
-    /// agent receives.
-    fn finish(&self, item: &ContentItem, result: &OptimizationResult) {
+    /// agent receives. Takes the item's identity only, never its content.
+    ///
+    /// If the `optimize` future is dropped before it completes (a client
+    /// that disconnects, once transports exist), no outcome is reported.
+    fn finish(&self, item: &ItemIdentity, result: &OptimizationResult) {
         let event = match &result.outcome {
             Outcome::Optimized => CoreEvent::ItemOptimized {
                 item: item.id.clone(),
@@ -281,15 +319,16 @@ impl Service {
     }
 
     /// Logs and reports a pass-through and returns the original content.
-    fn pass_through(&self, mut item: ContentItem, reason: PassThroughReason) -> OptimizationResult {
+    fn pass_through(&self, item: ContentItem, reason: PassThroughReason) -> OptimizationResult {
         tracing::warn!(
             item_id = %item.id,
             session_id = %item.session_id,
             reason = ?reason,
             "passing original content through"
         );
-        let result = OptimizationResult::pass_through(std::mem::take(&mut item.body), reason);
-        self.finish(&item, &result);
+        let (identity, body) = ItemIdentity::split(item);
+        let result = OptimizationResult::pass_through(body, reason);
+        self.finish(&identity, &result);
         result
     }
 

@@ -112,3 +112,27 @@ fn the_database_lives_in_the_configured_or_default_data_directory() {
     );
     assert_eq!(database_path(&Config::default(), None), None);
 }
+
+#[test]
+fn stopping_writes_queued_records_even_while_another_sink_is_alive() {
+    let path = scratch_db("live-sink");
+    let now = Timestamp::now();
+    let recorder = SessionRecorder::start(Some(path.clone()), WEEK);
+    let sink = recorder.sink();
+    for n in 0..5 {
+        sink.record(item("a:1", &format!("i{n}"), now));
+    }
+
+    recorder.stop();
+    sink.record(item("a:1", "after-stop", now));
+
+    let items = Database::open(&path)
+        .unwrap()
+        .load_items(&SessionId::new("a:1"))
+        .unwrap();
+    let ids: Vec<_> = items
+        .iter()
+        .map(|i| i.item_id.as_str().to_string())
+        .collect();
+    assert_eq!(ids, ["i0", "i1", "i2", "i3", "i4"]);
+}

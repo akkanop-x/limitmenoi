@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use limitmenoi_core::SessionId;
 use limitmenoi_core::config::{Config, ConfigError, ConfigLayer};
-use limitmenoi_core::session::{PurgeFilter, SessionStore};
-use limitmenoi_storage::database::Database;
+use limitmenoi_core::session::PurgeFilter;
+use limitmenoi_storage::database::{Database, PurgeReport};
 use limitmenoi_storage::filesystem::{self, ReadError};
 
 /// The shipped defaults, identical to the built-in defaults.
@@ -58,7 +58,7 @@ pub struct PurgeArgs {
     #[arg(long, conflicts_with = "session", required_unless_present = "session")]
     pub all: bool,
     /// Delete one session, by its identifier (for example `claude_code:abc`).
-    #[arg(long, value_name = "ID")]
+    #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
     pub session: Option<String>,
     /// Where configuration comes from (for `storage.data_dir`).
     #[command(flatten)]
@@ -75,15 +75,53 @@ impl PurgeArgs {
     }
 }
 
-/// Deletes the sessions `filter` selects from the database at `path` and
-/// returns how many. A missing database holds nothing: it is not created.
-pub fn purge_database(path: &Path, filter: &PurgeFilter) -> Result<usize, String> {
-    if !path.exists() {
-        return Ok(0);
+/// What `limitmenoi data purge` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PurgeOutcome {
+    /// No database exists at the path; nothing was created.
+    NoDatabase,
+    /// The database was purged.
+    Purged(PurgeReport),
+}
+
+/// Deletes the sessions `filter` selects from the database at `path`. A
+/// missing database holds nothing and is not created. An error checking
+/// for it (for example, permission denied) is reported, not treated as
+/// missing.
+pub fn purge_database(path: &Path, filter: &PurgeFilter) -> Result<PurgeOutcome, String> {
+    let exists = path
+        .try_exists()
+        .map_err(|error| format!("cannot check {}: {error}", path.display()))?;
+    if !exists {
+        return Ok(PurgeOutcome::NoDatabase);
     }
     let mut db = Database::open(path).map_err(|error| error.to_string())?;
-    db.purge(filter)
+    db.purge_with_report(filter)
+        .map(PurgeOutcome::Purged)
         .map_err(|error| format!("cannot purge {}: {error}", path.display()))
+}
+
+/// The message `limitmenoi data purge` prints for `outcome`.
+pub fn purge_message(path: &Path, outcome: PurgeOutcome) -> String {
+    let path = path.display();
+    match outcome {
+        PurgeOutcome::NoDatabase => format!("no database at {path}; nothing to delete"),
+        PurgeOutcome::Purged(report) => {
+            let mut message = format!(
+                "deleted {} session(s) and their item records from {path}",
+                report.deleted
+            );
+            if !report.log_cleared {
+                message.push_str(
+                    "\nwarning: the database is in use (is the service running?), so copies of \
+                     deleted records may remain in its write-ahead log, and the service may \
+                     record new items for sessions it knows. Stop the service and run this \
+                     command again for a complete purge.",
+                );
+            }
+            message
+        }
+    }
 }
 
 /// `limitmenoi config ...`
@@ -354,6 +392,7 @@ mod tests {
             Cli::try_parse_from(["limitmenoi", "data", "purge", "--all", "--session", "x"])
                 .is_err()
         );
+        assert!(Cli::try_parse_from(["limitmenoi", "data", "purge", "--session", ""]).is_err());
     }
 
     #[test]
@@ -364,8 +403,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("limitmenoi.db");
 
-        assert_eq!(purge_database(&path, &PurgeFilter::All), Ok(0));
+        let outcome = purge_database(&path, &PurgeFilter::All);
+
+        assert_eq!(outcome, Ok(PurgeOutcome::NoDatabase));
         assert!(!dir.exists());
+        let message = purge_message(&path, PurgeOutcome::NoDatabase);
+        assert!(message.contains("no database at"), "{message}");
+        assert!(message.contains("purge-missing"), "{message}");
+    }
+
+    #[test]
+    fn the_purge_message_names_the_database_and_warns_when_the_log_was_kept() {
+        let path = std::env::temp_dir().join("named").join("limitmenoi.db");
+        let report = |log_cleared| {
+            PurgeOutcome::Purged(PurgeReport {
+                deleted: 2,
+                log_cleared,
+            })
+        };
+
+        let clean = purge_message(&path, report(true));
+        assert!(clean.contains("deleted 2 session(s)"), "{clean}");
+        assert!(clean.contains(&path.display().to_string()), "{clean}");
+        assert!(!clean.contains("warning"), "{clean}");
+
+        let busy = purge_message(&path, report(false));
+        assert!(busy.contains("warning"), "{busy}");
+        assert!(busy.contains("Stop the service"), "{busy}");
     }
 
     #[test]
@@ -388,8 +452,12 @@ mod tests {
         }
 
         let one = PurgeFilter::Session(SessionId::new("a:1"));
-        assert_eq!(purge_database(&path, &one), Ok(1));
-        assert_eq!(purge_database(&path, &PurgeFilter::All), Ok(2));
+        let deleted = |filter| match purge_database(&path, filter) {
+            Ok(PurgeOutcome::Purged(report)) => report.deleted,
+            other => panic!("unexpected {other:?}"),
+        };
+        assert_eq!(deleted(&one), 1);
+        assert_eq!(deleted(&PurgeFilter::All), 2);
         assert!(
             Database::open(&path)
                 .unwrap()

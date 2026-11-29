@@ -31,10 +31,11 @@ pub fn database_path(config: &Config, default_data_dir: Option<PathBuf>) -> Opti
         .map(|dir| dir.join(DATABASE_FILE))
 }
 
-/// Owns the writer thread. Dropping it stops the thread after the records
-/// already queued are written, and waits for that.
+/// Owns the writer thread. [`SessionRecorder::stop`] (or dropping it) stops
+/// the thread after the records already queued are written, and **blocks**
+/// until then: call it outside async code, or through `spawn_blocking`.
 pub struct SessionRecorder {
-    sink: Option<SessionSink>,
+    sink: SessionSink,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -69,28 +70,29 @@ impl SessionRecorder {
             }
         };
         Self {
-            sink: Some(SessionSink(sender)),
+            sink: SessionSink(sender),
             worker,
         }
     }
 
     /// A handle the service uses to record items.
     pub fn sink(&self) -> SessionSink {
-        match &self.sink {
-            Some(sink) => sink.clone(),
-            // Only `drop` takes the sink.
-            None => SessionSink(mpsc::channel().0),
-        }
+        self.sink.clone()
+    }
+
+    /// Writes the records already queued, then stops the writer thread.
+    /// Blocks until it has; records sent afterwards are dropped. The same as
+    /// dropping the recorder, but explicit.
+    pub fn stop(self) {
+        drop(self);
     }
 }
 
 impl Drop for SessionRecorder {
     fn drop(&mut self) {
-        // An explicit stop, because sinks held elsewhere (the service) keep
-        // the channel open. Records sent after it are dropped.
-        if let Some(sink) = self.sink.take() {
-            let _ = sink.0.send(Message::Stop);
-        }
+        // An explicit stop message, because sinks held elsewhere (the
+        // service) keep the channel open.
+        let _ = self.sink.0.send(Message::Stop);
         if let Some(worker) = self.worker.take() {
             if worker.join().is_err() {
                 tracing::warn!("the session writer stopped unexpectedly");

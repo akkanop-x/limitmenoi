@@ -441,6 +441,7 @@ impl Config {
     /// Checks the rules in `configuration.md` → Validation.
     pub fn validate(&self) -> Result<(), ConfigError> {
         self.validate_bind()?;
+        self.validate_storage()?;
         self.validate_rules()?;
         self.validate_patterns()?;
         self.validate_limits()
@@ -471,6 +472,19 @@ impl Config {
             ));
         }
         Ok(())
+    }
+
+    /// `storage.data_dir` must be absolute: the service and `limitmenoi data`
+    /// commands may run from different working directories and would
+    /// otherwise use different databases.
+    fn validate_storage(&self) -> Result<(), ConfigError> {
+        match &self.storage.data_dir {
+            Some(dir) if !dir.is_absolute() => Err(invalid(
+                "storage.data_dir",
+                format!("{} is not an absolute path", dir.display()),
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Preservation rules cannot be disabled. Compared without case or
