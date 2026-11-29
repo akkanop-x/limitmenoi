@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use crate::model::{AppliedOperation, ContentItem, ContentKind, ItemId, PolicyLevel, SessionId};
+use crate::model::{AppliedOperation, ContentItem, ContentKind, ItemId, SessionId};
+use crate::policy::{Exclusion, PolicyResolver, ResolvedPolicy};
 
 /// Read-only information every stage receives about the item being processed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,8 +14,9 @@ pub struct StageContext {
     pub session_id: SessionId,
     /// What kind of content this is.
     pub kind: ContentKind,
-    /// The policy level the pipeline runs at.
-    pub policy: PolicyLevel,
+    /// The policy resolved for this item: level, enabled rules and the
+    /// protected lines no stage may lose.
+    pub policy: ResolvedPolicy,
 }
 
 /// What a stage returns on success.
@@ -92,6 +94,8 @@ pub enum PassThroughReason {
     InputTooLarge,
     /// The service was draining or stopped when the item arrived.
     ShuttingDown,
+    /// A `[policy.exclusions]` entry matched; no stage ran.
+    Excluded(Exclusion),
 }
 
 /// The result kind of one optimization.
@@ -160,28 +164,24 @@ pub trait EventSink: Send + Sync {
 
 /// Synchronous orchestrator: runs stages in a fixed order and fails open.
 pub struct StagedPipeline {
-    policy: PolicyLevel,
+    resolver: PolicyResolver,
     stages: Vec<Box<dyn Stage>>,
     events: Box<dyn EventSink>,
 }
 
 impl StagedPipeline {
-    /// Builds a pipeline that runs `stages` in the given order at `policy`.
+    /// Builds a pipeline that resolves each item's policy with `resolver`
+    /// and runs `stages` in the given order.
     pub fn new(
-        policy: PolicyLevel,
+        resolver: PolicyResolver,
         stages: Vec<Box<dyn Stage>>,
         events: Box<dyn EventSink>,
     ) -> Self {
         Self {
-            policy,
+            resolver,
             stages,
             events,
         }
-    }
-
-    /// The policy level this pipeline runs at.
-    pub fn policy(&self) -> PolicyLevel {
-        self.policy
     }
 
     /// Names of the stages, in execution order.
@@ -199,18 +199,32 @@ impl StagedPipeline {
             item_id = %item.id,
             session_id = %item.session_id,
             kind = ?item.kind,
-            policy = ?self.policy,
         );
         let _guard = span.enter();
         self.events.emit(CoreEvent::ItemReceived {
             item: item.id.clone(),
         });
 
+        let policy = self.resolver.resolve(&item);
+        tracing::debug!(
+            level = ?policy.level,
+            protected_lines = policy.protected.lines().len(),
+            "policy resolved"
+        );
+        if let Some(exclusion) = policy.excluded {
+            let reason = PassThroughReason::Excluded(exclusion);
+            self.events.emit(CoreEvent::ItemPassedThrough {
+                item: item.id,
+                reason: reason.clone(),
+            });
+            return OptimizationResult::pass_through(item.body, reason);
+        }
+
         let ctx = StageContext {
             item_id: item.id,
             session_id: item.session_id,
             kind: item.kind,
-            policy: self.policy,
+            policy,
         };
 
         match self.run_stages(&ctx, &item.body) {
@@ -238,8 +252,10 @@ impl StagedPipeline {
         }
     }
 
-    /// Runs every stage in order. On the first error, logs a warning and
-    /// returns the failing stage's name; no partial result is kept.
+    /// Runs every stage in order. A stage whose output loses or changes a
+    /// protected line has its change discarded. On the first error, logs a
+    /// warning and returns the failing stage's name; no partial result is
+    /// kept.
     fn run_stages(
         &self,
         ctx: &StageContext,
@@ -250,6 +266,16 @@ impl StagedPipeline {
         for stage in &self.stages {
             let _stage = tracing::trace_span!("stage", stage = stage.name()).entered();
             match stage.apply(ctx, &content) {
+                Ok(out) if !ctx.policy.protected.preserved_in(&out.content) => {
+                    // A stage bug: the change is discarded and the item
+                    // continues with the previous text.
+                    tracing::warn!(
+                        item_id = %ctx.item_id,
+                        session_id = %ctx.session_id,
+                        stage = stage.name(),
+                        "stage changed a protected line; its change is discarded"
+                    );
+                }
                 Ok(out) => {
                     tracing::trace!(operations = out.applied.len(), "stage applied");
                     content = out.content;
@@ -277,6 +303,8 @@ impl StagedPipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::PolicyLevel;
+    use crate::policy::{Exclusion, PolicyResolver};
     use std::sync::{Arc, Mutex};
 
     #[derive(Clone, Default)]
@@ -347,7 +375,179 @@ mod tests {
     }
 
     fn pipeline(stages: Vec<Box<dyn Stage>>, rec: &Recorder) -> StagedPipeline {
-        StagedPipeline::new(PolicyLevel::Balanced, stages, Box::new(rec.clone()))
+        at_level(PolicyLevel::Balanced, stages, rec)
+    }
+
+    fn at_level(level: PolicyLevel, stages: Vec<Box<dyn Stage>>, rec: &Recorder) -> StagedPipeline {
+        StagedPipeline::new(PolicyResolver::fixed(level), stages, Box::new(rec.clone()))
+    }
+
+    /// A stage that rewrites the content with a plain function.
+    struct Rewrite(&'static str, fn(&str) -> String);
+
+    impl Stage for Rewrite {
+        fn name(&self) -> &'static str {
+            self.0
+        }
+        fn apply(&self, _ctx: &StageContext, content: &str) -> Result<StageOutput, StageError> {
+            Ok(StageOutput {
+                content: (self.1)(content),
+                applied: vec![AppliedOperation {
+                    stage: self.0,
+                    operation: self.0.to_string(),
+                }],
+            })
+        }
+    }
+
+    fn drop_error_lines(content: &str) -> String {
+        content
+            .lines()
+            .filter(|l| !l.contains("error"))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            )
+    }
+
+    fn append_ok(content: &str) -> String {
+        format!("{content}|ok")
+    }
+
+    #[test]
+    fn excluded_items_skip_every_stage() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let rec = Recorder::default();
+        let config = crate::config::Config::from_toml(
+            "test.toml",
+            "[policy.exclusions]
+content_kinds = [\"test_result\"]
+",
+        )
+        .unwrap();
+        let p = StagedPipeline::new(
+            PolicyResolver::new(&config).unwrap(),
+            vec![Box::new(Spy(calls.clone())), Box::new(Append("x"))],
+            Box::new(rec.clone()),
+        );
+
+        let r = p.optimize(item("error: boom"));
+
+        let reason = PassThroughReason::Excluded(Exclusion::ContentKind);
+        assert_eq!(r.optimized, "error: boom");
+        assert_eq!(r.outcome, Outcome::PassedThrough(reason.clone()));
+        assert!(calls.lock().unwrap().is_empty(), "no stage may run");
+        assert!(rec.events().contains(&CoreEvent::ItemPassedThrough {
+            item: ItemId::new("item-1"),
+            reason,
+        }));
+    }
+
+    #[test]
+    fn a_stage_that_drops_a_protected_line_is_discarded() {
+        for level in [
+            PolicyLevel::Safe,
+            PolicyLevel::Balanced,
+            PolicyLevel::Advanced,
+        ] {
+            let p = at_level(
+                level,
+                vec![
+                    Box::new(Rewrite("drop", drop_error_lines)),
+                    Box::new(Rewrite("ok", append_ok)),
+                ],
+                &Recorder::default(),
+            );
+
+            let r = p.optimize(item(
+                "error: boom
+noise
+noise",
+            ));
+
+            assert_eq!(
+                r.optimized,
+                "error: boom
+noise
+noise|ok",
+                "{level:?}"
+            );
+            let stages: Vec<_> = r.applied.iter().map(|o| o.stage).collect();
+            assert_eq!(stages, ["ok"], "{level:?}");
+            assert_eq!(r.outcome, Outcome::Optimized);
+        }
+    }
+
+    #[test]
+    fn a_stage_that_edits_a_protected_line_is_discarded() {
+        fn tag(content: &str) -> String {
+            content.replace("error: boom", "error: boom [x2]")
+        }
+        let p = pipeline(vec![Box::new(Rewrite("tag", tag))], &Recorder::default());
+
+        let r = p.optimize(item(
+            "error: boom
+noise",
+        ));
+
+        assert_eq!(
+            r.optimized,
+            "error: boom
+noise"
+        );
+        assert!(r.applied.is_empty());
+    }
+
+    #[test]
+    fn collapsing_identical_protected_lines_is_kept() {
+        fn collapse(_: &str) -> String {
+            "error: boom
+[repeated 2 times]"
+                .to_string()
+        }
+        let p = pipeline(
+            vec![Box::new(Rewrite("collapse", collapse))],
+            &Recorder::default(),
+        );
+
+        let r = p.optimize(item(
+            "error: boom
+error: boom",
+        ));
+
+        assert_eq!(
+            r.optimized,
+            "error: boom
+[repeated 2 times]"
+        );
+        assert_eq!(r.applied.len(), 1);
+    }
+
+    #[test]
+    fn empty_and_unterminated_input_pass_the_protection_check() {
+        let p = pipeline(vec![Box::new(Spy(Arc::default()))], &Recorder::default());
+
+        for body in ["", "error: x"] {
+            let r = p.optimize(item(body));
+            assert_eq!(r.optimized, body);
+            assert_eq!(r.outcome, Outcome::Optimized);
+        }
+    }
+
+    #[test]
+    fn pipeline_is_deterministic_with_protection() {
+        let p = pipeline(
+            vec![
+                Box::new(Rewrite("drop", drop_error_lines)),
+                Box::new(Rewrite("ok", append_ok)),
+            ],
+            &Recorder::default(),
+        );
+        let input = "error: boom
+noise";
+
+        assert_eq!(p.optimize(item(input)), p.optimize(item(input)));
     }
 
     #[test]
@@ -405,10 +605,10 @@ mod tests {
     fn every_stage_receives_the_item_context_and_policy() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let rec = Recorder::default();
-        let p = StagedPipeline::new(
+        let p = at_level(
             PolicyLevel::Safe,
             vec![Box::new(Spy(seen.clone())), Box::new(Spy(seen.clone()))],
-            Box::new(rec),
+            &rec,
         );
 
         p.optimize(item("x"));
@@ -417,7 +617,7 @@ mod tests {
             item_id: ItemId::new("item-1"),
             session_id: SessionId::new("test:session-1"),
             kind: ContentKind::TestResult,
-            policy: PolicyLevel::Safe,
+            policy: PolicyResolver::fixed(PolicyLevel::Safe).resolve(&item("x")),
         };
         assert_eq!(*seen.lock().unwrap(), [expected.clone(), expected]);
     }

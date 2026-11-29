@@ -10,6 +10,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use limitmenoi_core::config::{Config, ConfigError};
+use limitmenoi_core::policy::PolicyResolver;
 use limitmenoi_core::session::{ItemRecord, Timestamp};
 use limitmenoi_core::{
     ContentItem, ContentKind, CoreEvent, EventSink, ItemId, OptimizationResult, Outcome,
@@ -88,6 +89,17 @@ impl fmt::Display for ReloadError {
 }
 
 impl std::error::Error for ReloadError {}
+
+/// The policy resolver for `config`. A validated configuration always
+/// builds one; if it somehow does not, the error is logged and the item
+/// policy falls back to `policy.level` with no exclusions or user patterns
+/// (built-in protection still applies). Never panics.
+pub fn policy_resolver(config: &Config) -> PolicyResolver {
+    PolicyResolver::new(config).unwrap_or_else(|error| {
+        tracing::error!(%error, "cannot build the policy; using the policy level only");
+        PolicyResolver::fixed(config.policy.level)
+    })
+}
 
 /// Builds the pipeline for a configuration. Receives the event sink the
 /// pipeline must publish to.

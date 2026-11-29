@@ -135,6 +135,10 @@ README Phase 1: "Establish logging and error handling".
 - Errors are typed per crate. Every error crossing the pipeline boundary becomes a pass-through result plus a `warn`-level log, never a failure visible to the agent. A `StageError` message is logged, so it must describe the failure without quoting content.
 - `limitmenoi-runtime` module `logging` installs the subscriber (`service.log_level`, `logging.format`) and redacts every event and span field value with the [sensitive-output detector](../security-and-privacy.md#sensitive-output-handling) before it is escaped and written, when `logging.redact_sensitive = true`.
 
+## Policy and Protection in the Pipeline (Phase 2)
+
+`StagedPipeline::new` takes a `PolicyResolver` (see [Policy Engine](policy-engine.md)). For each item the pipeline resolves the policy before any stage runs. An excluded item passes through unchanged with the reason `Excluded` (recorded in its session as `excluded`), and no stage runs. Otherwise every stage receives the `ResolvedPolicy` in its `StageContext` (level, enabled rules, protected lines). After each stage the pipeline checks that every distinct protected line is still present as a whole line, verbatim and in its original order; if not, that stage's change is discarded (the item continues with the previous text), and a warning names the stage and item but never the content. A stage error still passes the whole item through, as before. The runtime builds the resolver with `limitmenoi_runtime::service::policy_resolver`, which never panics: if a configuration somehow does not build, it logs the error and falls back to the policy level with built-in protection only.
+
 ## Crate & Module Location
 
 `limitmenoi-core` (`lib.rs`): the `Stage` and `EventSink` traits and `StagedPipeline`. Concrete stages live in `limitmenoi-engine/src/optimizer/`. Timeout, panic isolation, the event channel and the service lifecycle live in `limitmenoi-runtime` ([OQ-04](../open-questions.md#oq-04)). See [workspace-and-crates.md](../workspace-and-crates.md).
