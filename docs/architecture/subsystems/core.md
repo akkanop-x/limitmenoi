@@ -131,7 +131,7 @@ README Phase 1: "Establish logging and error handling".
 - Structured logging with **Tracing**. Spans per request carry `session_id`, `item_id`, `adapter`, and stage name. Pass-through warnings repeat `item_id` and `session_id` as event fields, because the per-item span is disabled when `service.log_level` is `warn` or `error`.
 - Content bodies are never logged at any level. Sensitive output is redacted by default (`logging.redact_sensitive = true`).
 - Errors are typed per crate. Every error crossing the pipeline boundary becomes a pass-through result plus a `warn`-level log, never a failure visible to the agent. A `StageError` message is logged, so it must describe the failure without quoting content.
-- `limitmenoi-runtime` module `logging` installs the subscriber (`service.log_level`, `logging.format`) and passes every formatted line through the [sensitive-output detector](../security-and-privacy.md#sensitive-output-handling) when `logging.redact_sensitive = true`.
+- `limitmenoi-runtime` module `logging` installs the subscriber (`service.log_level`, `logging.format`) and redacts every event and span field value with the [sensitive-output detector](../security-and-privacy.md#sensitive-output-handling) before it is escaped and written, when `logging.redact_sensitive = true`.
 
 ## Crate & Module Location
 

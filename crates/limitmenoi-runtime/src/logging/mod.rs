@@ -1,13 +1,16 @@
 //! Diagnostic logging setup.
 //!
-//! Every formatted log line passes through the
-//! [`SensitiveDetector`](limitmenoi_core::sensitive::SensitiveDetector) before
-//! it is written, unless `logging.redact_sensitive = false`. Content bodies
-//! are never logged in the first place (see `core.md` → Logging & Error
-//! Handling); redaction protects metadata such as commands and paths.
+//! Content bodies are never logged (see `core.md` -> Logging & Error
+//! Handling). Every field value of every event and span passes through the
+//! [`SensitiveDetector`](limitmenoi_core::sensitive::SensitiveDetector)
+//! *before* it is escaped and written, unless
+//! `logging.redact_sensitive = false`. This protects metadata such as
+//! commands and paths.
+
+mod format;
 
 use std::fmt;
-use std::io::{self, Write};
+use std::io;
 use std::sync::Arc;
 
 use limitmenoi_core::config::{Config, LogFormat, LogLevel};
@@ -15,6 +18,8 @@ use limitmenoi_core::sensitive::{InvalidPattern, SensitiveDetector};
 use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::fmt::MakeWriter;
+
+use format::{JsonFields, JsonFormat, Redactor, TextFields, TextFormat};
 
 /// Why logging could not be set up.
 #[derive(Debug)]
@@ -58,17 +63,23 @@ where
     } else {
         None
     };
-    let writer = RedactingMakeWriter {
-        inner: make_writer,
-        detector,
-    };
+    let redactor = Redactor(detector);
     let builder = tracing_subscriber::fmt()
         .with_max_level(level_filter(config.service.log_level))
-        .with_ansi(false)
-        .with_writer(writer);
+        .with_writer(make_writer);
     Ok(match config.logging.format {
-        LogFormat::Text => Box::new(builder.finish()),
-        LogFormat::Json => Box::new(builder.json().finish()),
+        LogFormat::Text => Box::new(
+            builder
+                .fmt_fields(TextFields(redactor.clone()))
+                .event_format(TextFormat(redactor))
+                .finish(),
+        ),
+        LogFormat::Json => Box::new(
+            builder
+                .fmt_fields(JsonFields(redactor.clone()))
+                .event_format(JsonFormat(redactor))
+                .finish(),
+        ),
     })
 }
 
@@ -82,65 +93,10 @@ fn level_filter(level: LogLevel) -> LevelFilter {
     }
 }
 
-/// Wraps a [`MakeWriter`] so each log line is redacted before it is written.
-struct RedactingMakeWriter<W> {
-    inner: W,
-    detector: Option<Arc<SensitiveDetector>>,
-}
-
-impl<'a, W: MakeWriter<'a>> MakeWriter<'a> for RedactingMakeWriter<W> {
-    type Writer = RedactingWriter<W::Writer>;
-
-    fn make_writer(&'a self) -> Self::Writer {
-        RedactingWriter {
-            inner: self.inner.make_writer(),
-            detector: self.detector.clone(),
-            buf: Vec::new(),
-        }
-    }
-}
-
-/// Buffers one formatted event, then redacts and forwards it on drop.
-///
-/// The formatter creates one writer per event and drops it after writing the
-/// whole line, so redaction always sees complete lines.
-struct RedactingWriter<W: Write> {
-    inner: W,
-    detector: Option<Arc<SensitiveDetector>>,
-    buf: Vec<u8>,
-}
-
-impl<W: Write> Write for RedactingWriter<W> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.buf.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<W: Write> Drop for RedactingWriter<W> {
-    fn drop(&mut self) {
-        let result = match &self.detector {
-            Some(detector) => {
-                let line = String::from_utf8_lossy(&self.buf);
-                self.inner.write_all(detector.redact(&line).as_bytes())
-            }
-            None => self.inner.write_all(&self.buf),
-        };
-        // A log line that cannot be written must never affect optimization,
-        // and there is nowhere left to report it: drop it.
-        if result.and_then(|()| self.inner.flush()).is_err() {
-            self.buf.clear();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
     use std::sync::Mutex;
 
     #[derive(Clone, Default)]
@@ -226,6 +182,55 @@ mod tests {
             });
             assert!(logs.contains("always"), "{level}: {logs}");
         }
+    }
+
+    // --- cases raised by the ECC rust and security reviews of PR #6 ---
+
+    fn json_lines(logs: &str) -> Vec<serde_json::Value> {
+        logs.lines()
+            .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("invalid JSON {l:?}: {e}")))
+            .collect()
+    }
+
+    #[test]
+    fn json_output_stays_valid_after_redaction() {
+        let logs = capture("[logging]\nformat = \"json\"\n", || {
+            let _s = tracing::info_span!("s", token_arg = "TOKEN=x").entered();
+            tracing::warn!(error = "bad token=abc123", "stage failed");
+            tracing::warn!(cmd = r#"deploy --token="quoted secret2" x"#, "run");
+            tracing::warn!(body = r#"{"password":"jsonsecret1"}"#, "post");
+        });
+
+        let lines = json_lines(&logs);
+        assert_eq!(lines.len(), 3, "{logs}");
+        assert_eq!(lines[0]["level"], "WARN");
+        assert_eq!(lines[0]["fields"]["message"], "stage failed");
+        assert_eq!(lines[0]["fields"]["error"], "bad token=[REDACTED]");
+        for secret in ["abc123", "secret2", "jsonsecret1", "TOKEN=x"] {
+            assert!(!logs.contains(secret), "{secret:?} leaked: {logs}");
+        }
+    }
+
+    #[test]
+    fn text_output_redacts_quoted_values_and_span_fields() {
+        let logs = capture("", || {
+            let _s = tracing::info_span!("req", auth = "Authorization: Basic dXNlcg").entered();
+            tracing::warn!(cmd = r#"export TOKEN="a b c""#, "run");
+        });
+
+        for secret in ["dXNlcg", "a b c", "b c"] {
+            assert!(!logs.contains(secret), "{secret:?} leaked: {logs}");
+        }
+        assert!(logs.contains("WARN"), "{logs}");
+    }
+
+    #[test]
+    fn values_cannot_forge_extra_text_lines() {
+        let logs = capture("", || {
+            tracing::warn!(item_id = "x\nERROR forged line", "stage failed");
+        });
+
+        assert_eq!(logs.lines().count(), 1, "{logs}");
     }
 
     #[test]

@@ -489,23 +489,21 @@ impl Config {
         }
     }
 
-    /// Configured regexes must compile.
+    /// Configured regexes must compile; sensitive patterns must also not
+    /// match the empty string.
     fn validate_patterns(&self) -> Result<(), ConfigError> {
-        let lists = [
-            (
-                "policy.exclusions.protected_patterns",
-                &self.policy.exclusions.protected_patterns,
-            ),
-            (
-                "security.sensitive_patterns",
-                &self.security.sensitive_patterns,
-            ),
-        ];
-        for (key, patterns) in lists {
-            for (i, pattern) in patterns.iter().enumerate() {
-                regex::Regex::new(pattern)
-                    .map_err(|e| invalid(format!("{key}[{i}]"), e.to_string()))?;
-            }
+        let protected = &self.policy.exclusions.protected_patterns;
+        for (i, pattern) in protected.iter().enumerate() {
+            regex::Regex::new(pattern).map_err(|e| {
+                invalid(
+                    format!("policy.exclusions.protected_patterns[{i}]"),
+                    e.to_string(),
+                )
+            })?;
+        }
+        for (i, pattern) in self.security.sensitive_patterns.iter().enumerate() {
+            crate::sensitive::compile_user_pattern(pattern)
+                .map_err(|message| invalid(format!("security.sensitive_patterns[{i}]"), message))?;
         }
         Ok(())
     }

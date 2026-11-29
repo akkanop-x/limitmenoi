@@ -12,31 +12,72 @@ use regex::Regex;
 /// Replacement text for a redacted value.
 pub const REDACTED: &str = "[REDACTED]";
 
-/// Built-in detection classes: `(pattern, replacement)`. Applied in order.
-const BUILT_IN: [(&str, &str); 5] = [
-    // Private-key blocks.
-    (
-        r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
-        "[REDACTED PRIVATE KEY]",
-    ),
-    // Environment-variable assignments whose names suggest secrets.
-    (
-        r#"\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|KEY)[A-Z0-9_]*)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)"#,
-        "${1}=[REDACTED]",
-    ),
-    // Lower-case credential assignments, such as `password=...` or `token: ...`.
-    (
-        r#"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key)(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&]+)"#,
-        "${1}${2}[REDACTED]",
-    ),
-    // Bearer tokens.
-    (r"(?i)\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*", "${1} [REDACTED]"),
-    // Passwords embedded in connection strings: scheme://user:password@host
-    (
-        r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+@",
-        "${1}[REDACTED]@",
-    ),
-];
+/// Words that make a name look like it holds a secret. `[_-]key` matches
+/// `API_KEY` or `signing-key` but not `MONKEY`; `pwd` is left out because
+/// `PWD` is the shell's working directory.
+const SECRET_WORDS: &str = "password|passwd|passphrase|secret|token|credential|\
+                            api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|[_-]key";
+
+/// A value after a separator: a double-quoted string (escape-aware), a
+/// single-quoted string, or a bare word. Never crosses a line break.
+const VALUE: &str = r#"(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s"',;&}]+)"#;
+
+/// Built-in detection classes as `(pattern, replacement)`, applied in order.
+/// Patterns run on raw values, before any log escaping.
+fn built_in_rules() -> Vec<(String, &'static str)> {
+    let name = format!("(?:[a-z0-9_.-]*?(?:{SECRET_WORDS})[a-z0-9_.-]*|key)");
+    vec![
+        // Private-key blocks, including a truncated block with no END line.
+        (
+            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:.*?-----END [A-Z0-9 ]*PRIVATE KEY-----|.*)"
+                .to_string(),
+            "[REDACTED PRIVATE KEY]",
+        ),
+        // Well-known credential prefixes (AWS, GitHub, Slack).
+        (
+            r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abposr]-[A-Za-z0-9-]{10,})\b"
+                .to_string(),
+            REDACTED,
+        ),
+        // Authorization headers, with or without a scheme.
+        (
+            r#"(?i)\b(authorization[ \t]*[:=][ \t]*(?:(?:bearer|basic|digest|token)[ \t]+)?)[^\s"',;]+"#
+                .to_string(),
+            "${1}[REDACTED]",
+        ),
+        // Bearer tokens anywhere.
+        (
+            r"(?i)\b(bearer)[ \t]+[A-Za-z0-9\-._~+/]+=*".to_string(),
+            "${1} [REDACTED]",
+        ),
+        // Passwords in URLs: scheme://user:password@host (password may contain `@`).
+        (
+            r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@]+:)[^\s/]*@".to_string(),
+            "${1}[REDACTED]@",
+        ),
+        // Assignments: NAME=value (shell, env, query strings, flags).
+        (
+            format!(r"(?i)\b({name})([ \t]*=[ \t]*){VALUE}"),
+            "${1}${2}[REDACTED]",
+        ),
+        // Quoted keys: "name": value (JSON).
+        (
+            format!(r#"(?i)("{name}"[ \t]*:[ \t]*){VALUE}"#),
+            "${1}[REDACTED]",
+        ),
+        // Keys at the start of a line: name: value (YAML, headers). Not
+        // mid-sentence, so "unexpected token: foo" is left alone.
+        (
+            format!(r"(?im)^([ \t]*{name}[ \t]*:[ \t]*){VALUE}"),
+            "${1}[REDACTED]",
+        ),
+        // Space-separated flags: --password value
+        (
+            format!(r"(?i)((?:^|[ \t])--?{name})([ \t]+)[^\s-]\S*"),
+            "${1}${2}[REDACTED]",
+        ),
+    ]
+}
 
 /// A user pattern that failed to compile.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,21 +111,24 @@ pub struct SensitiveDetector {
 impl SensitiveDetector {
     /// The built-in detection classes plus `extra` user patterns
     /// (`security.sensitive_patterns`), whose whole match is redacted.
+    ///
+    /// A user pattern that matches the empty string is rejected: it would
+    /// insert a marker between every character of every log line.
     pub fn new(extra: &[String]) -> Result<Self, InvalidPattern> {
-        let mut rules = Vec::with_capacity(BUILT_IN.len() + extra.len());
-        for (pattern, replacement) in BUILT_IN {
-            // Built-in patterns are constants covered by tests.
-            let re = Regex::new(pattern).map_err(|e| InvalidPattern {
+        let built_in = built_in_rules();
+        let mut rules = Vec::with_capacity(built_in.len() + extra.len());
+        for (pattern, replacement) in built_in {
+            // Built-in patterns are fixed and covered by tests; `index` is
+            // meaningless for them.
+            let re = Regex::new(&pattern).map_err(|e| InvalidPattern {
                 index: usize::MAX,
                 message: format!("built-in pattern: {e}"),
             })?;
             rules.push((re, replacement.to_string()));
         }
         for (index, pattern) in extra.iter().enumerate() {
-            let re = Regex::new(pattern).map_err(|e| InvalidPattern {
-                index,
-                message: e.to_string(),
-            })?;
+            let re = compile_user_pattern(pattern)
+                .map_err(|message| InvalidPattern { index, message })?;
             rules.push((re, REDACTED.to_string()));
         }
         Ok(Self { rules })
@@ -106,6 +150,16 @@ impl SensitiveDetector {
         }
         out
     }
+}
+
+/// Compiles a `security.sensitive_patterns` entry, rejecting patterns that
+/// match the empty string.
+pub fn compile_user_pattern(pattern: &str) -> Result<Regex, String> {
+    let re = Regex::new(pattern).map_err(|e| e.to_string())?;
+    if re.is_match("") {
+        return Err("pattern matches the empty string".to_string());
+    }
+    Ok(re)
 }
 
 #[cfg(test)]
@@ -198,6 +252,109 @@ mod tests {
                 "{text:?} changed"
             );
             assert!(!d.is_sensitive(text), "{text:?} flagged");
+        }
+    }
+
+    // --- cases raised by the ECC rust and security reviews of PR #6 ---
+
+    #[test]
+    fn redacts_prefixed_and_suffixed_secret_names() {
+        for (input, secret) in [
+            ("access_token=abc123", "abc123"),
+            ("client_secret=cs99", "cs99"),
+            ("db_password=dbpw1", "dbpw1"),
+            ("my_API_KEY=k9", "k9"),
+            ("githubToken=gt7", "gt7"),
+            ("auth_token: at5", "at5"),
+            ("export GITHUB_TOKEN=ghx", "ghx"),
+        ] {
+            assert_redacted(input, secret);
+        }
+    }
+
+    #[test]
+    fn redacts_quoted_values_including_spaces_and_escaped_quotes() {
+        assert_redacted(r#"export TOKEN="quoted secret2" x"#, "secret2");
+        assert_redacted(r#"X_PASSWORD="abc\"def" next"#, "def");
+        let out = detector().redact(r#"X_PASSWORD="abc\"def" next"#);
+        assert!(out.ends_with(" next"), "{out}");
+    }
+
+    #[test]
+    fn redacts_json_and_yaml_keys() {
+        assert_redacted(r#"curl -d '{"password":"jsonsecret1"}'"#, "jsonsecret1");
+        assert_redacted(r#"{"api_key": "k-123"}"#, "k-123");
+        assert_redacted("config:\n  AWS_SECRET_ACCESS_KEY: yamlsecret", "yamlsecret");
+    }
+
+    #[test]
+    fn redacts_space_separated_cli_secrets() {
+        assert_redacted("login --password hunter2 --user bob", "hunter2");
+    }
+
+    #[test]
+    fn redacts_authorization_headers() {
+        assert_redacted("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz");
+        assert_redacted("Authorization: Token tok999", "tok999");
+        assert_redacted("token: Bearer abc", "abc");
+    }
+
+    #[test]
+    fn redacts_well_known_token_prefixes() {
+        for secret in [
+            "AKIAABCDEFGHIJKLMNOP",
+            "ghp_abcdefghijklmnopqrstuvwxyz0123",
+            "github_pat_abcdefghijklmnopqrstuv_0123",
+            "xoxb-1234567890-abcdefghij",
+        ] {
+            assert_redacted(&format!("value {secret} end"), secret);
+        }
+    }
+
+    #[test]
+    fn redacts_unterminated_private_key() {
+        assert_redacted(
+            "-----BEGIN RSA PRIVATE KEY-----\nAAAsecretpart\n(truncated)",
+            "AAAsecretpart",
+        );
+    }
+
+    #[test]
+    fn redacts_url_password_containing_at_sign() {
+        assert_redacted("postgres://user:p@ss@host/db", "ss@host");
+        assert_eq!(
+            detector().redact("postgres://user:p@ss@host/db"),
+            "postgres://user:[REDACTED]@host/db"
+        );
+    }
+
+    #[test]
+    fn does_not_redact_lookalikes() {
+        let d = detector();
+        for text in [
+            "MONKEY=banana",
+            "PWD=/home/user/project",
+            "unexpected token: foo at line 3",
+            "keyboard=us",
+            "basic tests passed",
+            "the token was invalid",
+        ] {
+            assert_eq!(d.redact(text), text, "{text:?} changed");
+        }
+    }
+
+    #[test]
+    fn value_does_not_continue_onto_the_next_line() {
+        let out = detector().redact("API_KEY=\nnext line");
+
+        assert_eq!(out, "API_KEY=\nnext line");
+    }
+
+    #[test]
+    fn rejects_user_pattern_matching_the_empty_string() {
+        for pattern in ["", "a*", "(x)?"] {
+            let err = SensitiveDetector::new(&[pattern.to_string()]).unwrap_err();
+            assert_eq!(err.index, 0, "{pattern:?}");
         }
     }
 

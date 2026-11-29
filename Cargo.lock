@@ -91,6 +91,7 @@ dependencies = [
  "limitmenoi-core",
  "limitmenoi-engine",
  "limitmenoi-storage",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
 ]
