@@ -217,7 +217,7 @@ Configuration is validated at startup and on reload. Invalid configuration fails
 - Unknown sections or keys (protects against typos that silently disable a protection).
 - An unknown `policy.level` value.
 - A non-loopback `transport.http_bind` while `security.allow_network = false`. `http_bind` must be an IP address or `localhost`.
-- Attempting to disable a preservation rule.
+- Attempting to disable a preservation rule (rule IDs are compared without case or surrounding whitespace).
 - Invalid regex in `protected_patterns` or `sensitive_patterns`.
 - Negative or zero numeric limits, ports and durations.
 - A duration string without one of the units above.

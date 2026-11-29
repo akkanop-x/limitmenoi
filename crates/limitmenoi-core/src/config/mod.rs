@@ -132,13 +132,17 @@ impl Default for Config {
 /// Tracing verbosity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[allow(missing_docs)]
 pub enum LogLevel {
+    /// `"trace"`: everything, including per-stage detail.
     Trace,
+    /// `"debug"`: diagnostic detail.
     Debug,
+    /// `"info"`: normal operation. The default.
     #[default]
     Info,
+    /// `"warn"`: problems that were handled, such as pass-throughs.
     Warn,
+    /// `"error"`: failures only.
     Error,
 }
 
@@ -156,11 +160,13 @@ pub struct ServiceConfig {
 /// Which local transports to start (final strategy: OQ-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[allow(missing_docs)]
 pub enum TransportMode {
+    /// `"ipc"`: local IPC only. The default.
     #[default]
     Ipc,
+    /// `"http"`: local HTTP API only.
     Http,
+    /// `"both"`: IPC and HTTP.
     Both,
 }
 
@@ -228,10 +234,11 @@ pub struct RulesConfig {
 /// Range in which duplicates are detected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[allow(missing_docs)]
 pub enum DedupScope {
+    /// `"item"`: duplicates within one item. The default.
     #[default]
     Item,
+    /// `"session"`: duplicates across a session.
     Session,
 }
 
@@ -263,11 +270,13 @@ impl Default for DedupConfig {
 /// Tokenization strategy (OQ-05).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[allow(missing_docs)]
 pub enum EstimatorStrategy {
+    /// `"auto"`: model-compatible tokenizer when available, else heuristic.
     #[default]
     Auto,
+    /// `"heuristic"`: approximation without a tokenizer.
     Heuristic,
+    /// `"model"`: the tokenizer for `estimator.model`.
     Model,
 }
 
@@ -353,10 +362,11 @@ pub struct SecurityConfig {
 /// Log output format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[allow(missing_docs)]
 pub enum LogFormat {
+    /// `"text"`: human-readable lines. The default.
     #[default]
     Text,
+    /// `"json"`: one JSON object per line.
     Json,
 }
 
@@ -430,6 +440,14 @@ impl Config {
 
     /// Checks the rules in `configuration.md` → Validation.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.validate_bind()?;
+        self.validate_rules()?;
+        self.validate_patterns()?;
+        self.validate_limits()
+    }
+
+    /// `http_bind` must be loopback unless `security.allow_network` is set.
+    fn validate_bind(&self) -> Result<(), ConfigError> {
         let bind = self.transport.http_bind.as_str();
         let loopback = match bind {
             "localhost" => true,
@@ -452,20 +470,28 @@ impl Config {
                 ),
             ));
         }
+        Ok(())
+    }
 
-        if let Some(rule) = self
-            .rules
-            .disabled
-            .iter()
-            .find(|r| PRESERVATION_RULES.contains(&r.as_str()))
-        {
-            return Err(invalid(
+    /// Preservation rules cannot be disabled. Compared without case or
+    /// surrounding whitespace so a variant spelling cannot slip through.
+    fn validate_rules(&self) -> Result<(), ConfigError> {
+        let disabled_preservation = self.rules.disabled.iter().find(|r| {
+            let r = r.trim();
+            PRESERVATION_RULES.iter().any(|p| p.eq_ignore_ascii_case(r))
+        });
+        match disabled_preservation {
+            Some(rule) => Err(invalid(
                 "rules.disabled",
                 format!("preservation rule {rule:?} cannot be disabled"),
-            ));
+            )),
+            None => Ok(()),
         }
+    }
 
-        for (key, patterns) in [
+    /// Configured regexes must compile.
+    fn validate_patterns(&self) -> Result<(), ConfigError> {
+        let lists = [
             (
                 "policy.exclusions.protected_patterns",
                 &self.policy.exclusions.protected_patterns,
@@ -474,14 +500,19 @@ impl Config {
                 "security.sensitive_patterns",
                 &self.security.sensitive_patterns,
             ),
-        ] {
+        ];
+        for (key, patterns) in lists {
             for (i, pattern) in patterns.iter().enumerate() {
                 regex::Regex::new(pattern)
                     .map_err(|e| invalid(format!("{key}[{i}]"), e.to_string()))?;
             }
         }
+        Ok(())
+    }
 
-        let positive = [
+    /// Numeric limits, ports and durations must be greater than zero.
+    fn validate_limits(&self) -> Result<(), ConfigError> {
+        let numbers = [
             ("security.max_input_bytes", self.security.max_input_bytes),
             (
                 "security.max_concurrent_requests",
@@ -493,12 +524,6 @@ impl Config {
                 self.transport.http_port.map(u64::from),
             ),
         ];
-        for (key, value) in positive {
-            if value == Some(0) {
-                return Err(invalid(key, "must be greater than zero"));
-            }
-        }
-
         let durations = [
             (
                 "service.optimization_timeout",
@@ -507,18 +532,25 @@ impl Config {
             ("session.retention", Some(self.session.retention)),
             ("analytics.retention", Some(self.analytics.retention)),
         ];
-        for (key, value) in durations {
-            if value.is_some_and(ConfigDuration::is_zero) {
-                return Err(invalid(key, "must be greater than zero"));
-            }
+        let zero = numbers
+            .iter()
+            .find(|(_, v)| *v == Some(0))
+            .map(|(k, _)| *k)
+            .or_else(|| {
+                durations
+                    .iter()
+                    .find(|(_, v)| v.is_some_and(ConfigDuration::is_zero))
+                    .map(|(k, _)| *k)
+            });
+        match zero {
+            Some(key) => Err(invalid(key, "must be greater than zero")),
+            None => Ok(()),
         }
-
-        Ok(())
     }
 }
 
 /// Deep-merges `layer` into `base`. Tables merge recursively; arrays listed in
-/// [`UNION_KEYS`] are extended without duplicates; anything else is replaced.
+/// [`UNION_KEYS`] are extended and kept free of duplicates; anything else is replaced.
 fn merge(base: &mut toml::Table, layer: toml::Table, path: &str) {
     for (key, value) in layer {
         let full = if path.is_empty() {
@@ -534,16 +566,33 @@ fn merge(base: &mut toml::Table, layer: toml::Table, path: &str) {
             (Some(toml::Value::Array(b)), toml::Value::Array(a))
                 if UNION_KEYS.contains(&full.as_str()) =>
             {
-                for item in a {
-                    if !b.contains(&item) {
-                        b.push(item);
-                    }
-                }
+                extend_unique(b, a);
                 continue;
+            }
+            (None, toml::Value::Array(a)) if UNION_KEYS.contains(&full.as_str()) => {
+                let mut unique = Vec::with_capacity(a.len());
+                extend_unique(&mut unique, a);
+                toml::Value::Array(unique)
+            }
+            (None, toml::Value::Table(t)) => {
+                // Merge into an empty table so the rules above also apply to
+                // the first layer that introduces this table.
+                let mut fresh = toml::Table::new();
+                merge(&mut fresh, t, &full);
+                toml::Value::Table(fresh)
             }
             (_, value) => value,
         };
         base.insert(key, value);
+    }
+}
+
+/// Appends the items of `new` that `base` does not already contain.
+fn extend_unique(base: &mut Vec<toml::Value>, new: Vec<toml::Value>) {
+    for item in new {
+        if !base.contains(&item) {
+            base.push(item);
+        }
     }
 }
 

@@ -331,3 +331,18 @@ fn error_messages_name_the_key() {
 
     assert!(err.to_string().contains("transport.http_bind"), "{err}");
 }
+
+#[test]
+fn preservation_rule_check_ignores_case_and_whitespace() {
+    for rule in ["Preserve-Test-Failures", " preserve-errors-and-paths "] {
+        let key = invalid_key(load(&format!("[rules]\ndisabled = [\"{rule}\"]\n")));
+        assert_eq!(key, "rules.disabled", "{rule:?}");
+    }
+}
+
+#[test]
+fn unioned_arrays_are_deduplicated_within_a_single_layer() {
+    let c = load("[policy.exclusions]\npaths = [\"a\", \"a\", \"b\"]\n").unwrap();
+
+    assert_eq!(c.policy.exclusions.paths, ["a", "b"]);
+}

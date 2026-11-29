@@ -15,9 +15,10 @@ use serde::{Deserialize, Deserializer, de};
 pub struct ConfigDuration(Duration);
 
 impl ConfigDuration {
-    /// A duration of `days` days.
-    pub const fn from_days(days: u64) -> Self {
-        Self(Duration::from_secs(days * 24 * 60 * 60))
+    /// A duration of `days` days. Takes `u32` so the conversion to seconds
+    /// cannot overflow.
+    pub const fn from_days(days: u32) -> Self {
+        Self(Duration::from_secs(days as u64 * 24 * 60 * 60))
     }
 
     /// The duration as a [`Duration`].
