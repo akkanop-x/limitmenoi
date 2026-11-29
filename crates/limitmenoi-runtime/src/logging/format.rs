@@ -17,23 +17,40 @@ use tracing_subscriber::fmt::time::{FormatTime, SystemTime};
 use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields, FormattedFields};
 use tracing_subscriber::registry::LookupSpan;
 
+/// A collected field value: text (quoted on output) or a number/boolean
+/// written as-is.
+pub(super) enum Value {
+    Text(String),
+    Raw(String),
+}
+
+type Fields = Vec<(&'static str, Value)>;
+
 /// Applies the detector to raw field values; `None` disables redaction.
 #[derive(Clone)]
 pub(super) struct Redactor(pub(super) Option<Arc<SensitiveDetector>>);
 
 impl Redactor {
-    fn apply(&self, value: String) -> String {
-        match &self.0 {
-            Some(detector) => match detector.redact(&value) {
-                Cow::Borrowed(_) => value,
-                Cow::Owned(redacted) => redacted,
+    /// Redacts one value. A field whose *name* marks a secret (`password`,
+    /// `api_key`) is redacted whole, whatever its value looks like.
+    fn apply(&self, name: &str, value: Value) -> Value {
+        let Some(detector) = &self.0 else {
+            return value;
+        };
+        if detector.is_secret_name(name) {
+            return Value::Text(limitmenoi_core::sensitive::REDACTED.to_string());
+        }
+        match value {
+            Value::Text(text) => match detector.redact(&text) {
+                Cow::Borrowed(_) => Value::Text(text),
+                Cow::Owned(redacted) => Value::Text(redacted),
             },
-            None => value,
+            raw @ Value::Raw(_) => raw,
         }
     }
 
     /// Collects `fields` as `(name, redacted value)` pairs.
-    fn collect(&self, fields: &impl RecordFields) -> Vec<(&'static str, String)> {
+    fn collect(&self, fields: &impl RecordFields) -> Fields {
         let mut collector = Collector {
             redactor: self,
             fields: Vec::new(),
@@ -45,18 +62,45 @@ impl Redactor {
 
 struct Collector<'r> {
     redactor: &'r Redactor,
-    fields: Vec<(&'static str, String)>,
+    fields: Fields,
+}
+
+impl Collector<'_> {
+    fn push(&mut self, field: &Field, value: Value) {
+        let value = self.redactor.apply(field.name(), value);
+        self.fields.push((field.name(), value));
+    }
 }
 
 impl Visit for Collector<'_> {
     fn record_str(&mut self, field: &Field, value: &str) {
-        let value = self.redactor.apply(value.to_string());
-        self.fields.push((field.name(), value));
+        self.push(field, Value::Text(value.to_string()));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        let value = self.redactor.apply(format!("{value:?}"));
-        self.fields.push((field.name(), value));
+        self.push(field, Value::Text(format!("{value:?}")));
+    }
+
+    fn record_u64(&mut self, field: &Field, value: u64) {
+        self.push(field, Value::Raw(value.to_string()));
+    }
+
+    fn record_i64(&mut self, field: &Field, value: i64) {
+        self.push(field, Value::Raw(value.to_string()));
+    }
+
+    fn record_bool(&mut self, field: &Field, value: bool) {
+        self.push(field, Value::Raw(value.to_string()));
+    }
+
+    fn record_f64(&mut self, field: &Field, value: f64) {
+        // NaN and infinities are not valid JSON numbers.
+        let value = if value.is_finite() {
+            Value::Raw(value.to_string())
+        } else {
+            Value::Text(value.to_string())
+        };
+        self.push(field, value);
     }
 }
 
@@ -73,12 +117,15 @@ impl<'w> FormatFields<'w> for TextFields {
 
 /// Writes `name="value"` pairs; values are Debug-quoted, so quotes and line
 /// breaks are escaped and cannot forge extra log lines.
-fn write_text_pairs(writer: &mut Writer<'_>, fields: &[(&'static str, String)]) -> fmt::Result {
+fn write_text_pairs(writer: &mut Writer<'_>, fields: &[(&'static str, Value)]) -> fmt::Result {
     for (i, (name, value)) in fields.iter().enumerate() {
         if i > 0 {
             writer.write_char(' ')?;
         }
-        write!(writer, "{name}={value:?}")?;
+        match value {
+            Value::Text(text) => write!(writer, "{name}={text:?}")?,
+            Value::Raw(raw) => write!(writer, "{name}={raw}")?,
+        }
     }
     Ok(())
 }
@@ -114,6 +161,7 @@ where
         let mut fields = self.0.collect(event);
         if let Some(i) = fields.iter().position(|(name, _)| *name == "message") {
             let (_, message) = fields.remove(i);
+            let (Value::Text(message) | Value::Raw(message)) = message;
             write!(writer, "{}", message.escape_debug())?;
             if !fields.is_empty() {
                 writer.write_char(' ')?;
@@ -147,14 +195,17 @@ impl<'w> FormatFields<'w> for JsonFields {
     }
 }
 
-fn write_json_members(writer: &mut Writer<'_>, fields: &[(&'static str, String)]) -> fmt::Result {
+fn write_json_members(writer: &mut Writer<'_>, fields: &[(&'static str, Value)]) -> fmt::Result {
     for (i, (name, value)) in fields.iter().enumerate() {
         if i > 0 {
             writer.write_char(',')?;
         }
         write_json_str(writer, name)?;
         writer.write_char(':')?;
-        write_json_str(writer, value)?;
+        match value {
+            Value::Text(text) => write_json_str(writer, text)?,
+            Value::Raw(raw) => writer.write_str(raw)?,
+        }
     }
     Ok(())
 }
@@ -177,7 +228,7 @@ fn write_json_str(writer: &mut Writer<'_>, s: &str) -> fmt::Result {
 }
 
 /// One JSON object per line:
-/// `{"timestamp":..,"level":..,"target":..,"fields":{..},"spans":[{"name":..,..}]}`
+/// `{"timestamp":..,"level":..,"target":..,"fields":{..},"spans":[{"name":..,"fields":{..}}]}`
 pub(super) struct JsonFormat(pub(super) Redactor);
 
 impl<S, N> FormatEvent<S, N> for JsonFormat
@@ -211,7 +262,7 @@ where
                 write_json_str(&mut writer, span.name())?;
                 let ext = span.extensions();
                 if let Some(f) = ext.get::<FormattedFields<N>>().filter(|f| !f.is_empty()) {
-                    write!(writer, ",{}", f.fields)?;
+                    write!(writer, ",\"fields\":{{{}}}", f.fields)?;
                 }
                 writer.write_char('}')?;
             }

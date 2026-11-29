@@ -117,7 +117,17 @@ mod tests {
         let buf = Buf::default();
         let writer = buf.clone();
         let sub = subscriber(&config, move || writer.clone()).unwrap();
-        tracing::subscriber::with_default(sub, f);
+        // tracing caches callsite interest process-wide; a test that hit a
+        // callsite with no subscriber may have cached it as disabled. Run
+        // captures one at a time and rebuild the cache under this subscriber.
+        static CAPTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _serial = CAPTURE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tracing::subscriber::with_default(sub, || {
+            tracing::callsite::rebuild_interest_cache();
+            f()
+        });
         String::from_utf8(buf.0.lock().unwrap().clone()).unwrap()
     }
 
@@ -231,6 +241,63 @@ mod tests {
         });
 
         assert_eq!(logs.lines().count(), 1, "{logs}");
+    }
+
+    // --- cases raised by the ECC re-reviews of PR #6 ---
+
+    #[test]
+    fn redacts_values_of_fields_with_secret_names() {
+        for toml in ["", "[logging]\nformat = \"json\"\n"] {
+            let logs = capture(toml, || {
+                let span = tracing::info_span!("s", api_key = tracing::field::Empty);
+                let _s = span.enter();
+                span.record("api_key", "recordedsecret16");
+                tracing::warn!(password = "namedfield14", token = "namedfield15", "login");
+                tracing::warn!(pin = 4321u64, password = 9876u64, "numeric");
+            });
+
+            for secret in ["namedfield14", "namedfield15", "recordedsecret16", "9876"] {
+                assert!(!logs.contains(secret), "{secret:?} leaked: {logs}");
+            }
+            assert!(logs.contains("login"), "{logs}");
+        }
+    }
+
+    #[test]
+    fn token_counts_are_not_redacted() {
+        let logs = capture("", || {
+            tracing::info!(max_tokens = 4096u64, input_tokens = 5u64, "usage tokens=12");
+        });
+
+        for kept in ["4096", "tokens=12"] {
+            assert!(logs.contains(kept), "{kept:?} missing: {logs}");
+        }
+        assert!(!logs.contains("REDACTED"), "{logs}");
+    }
+
+    #[test]
+    fn json_keeps_numbers_and_booleans_typed() {
+        let logs = capture("[logging]\nformat = \"json\"\n", || {
+            tracing::info!(n = 5u64, neg = -3i64, ratio = 1.5f64, ok = true, "typed");
+        });
+
+        let line = &json_lines(&logs)[0]["fields"];
+        assert_eq!(line["n"], 5);
+        assert_eq!(line["neg"], -3);
+        assert_eq!(line["ratio"], 1.5);
+        assert_eq!(line["ok"], true);
+    }
+
+    #[test]
+    fn json_span_fields_cannot_collide_with_span_name() {
+        let logs = capture("[logging]\nformat = \"json\"\n", || {
+            let _s = tracing::info_span!("sp", name = "x").entered();
+            tracing::info!("inside");
+        });
+
+        let span = &json_lines(&logs)[0]["spans"][0];
+        assert_eq!(span["name"], "sp");
+        assert_eq!(span["fields"]["name"], "x");
     }
 
     #[test]

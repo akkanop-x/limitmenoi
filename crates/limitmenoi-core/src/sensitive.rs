@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 
 /// Replacement text for a redacted value.
 pub const REDACTED: &str = "[REDACTED]";
@@ -18,6 +18,16 @@ pub const REDACTED: &str = "[REDACTED]";
 const SECRET_WORDS: &str = "password|passwd|passphrase|secret|token|credential|\
                             api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|[_-]key";
 
+/// Name suffixes that describe quantities, not secrets: `max_tokens`,
+/// `token_count`, `input_tokens`. A token-optimization tool must keep these
+/// visible in its diagnostics.
+const NOT_SECRET_SUFFIX: &str = r"(?i)(?:tokens|count|limit|budget|usage)$";
+
+/// The secret-name pattern; see [`SECRET_WORDS`].
+fn secret_name() -> String {
+    format!("(?:[a-z0-9_.-]*?(?:{SECRET_WORDS})[a-z0-9_.-]*|key)")
+}
+
 /// A value after a separator: a double-quoted string (escape-aware), a
 /// single-quoted string, or a bare word. Never crosses a line break.
 const VALUE: &str = r#"(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s"',;&}]+)"#;
@@ -25,7 +35,7 @@ const VALUE: &str = r#"(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s"',;&}]+)"#;
 /// Built-in detection classes as `(pattern, replacement)`, applied in order.
 /// Patterns run on raw values, before any log escaping.
 fn built_in_rules() -> Vec<(String, &'static str)> {
-    let name = format!("(?:[a-z0-9_.-]*?(?:{SECRET_WORDS})[a-z0-9_.-]*|key)");
+    let name = secret_name();
     vec![
         // Private-key blocks, including a truncated block with no END line.
         (
@@ -55,26 +65,36 @@ fn built_in_rules() -> Vec<(String, &'static str)> {
             r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@]+:)[^\s/]*@".to_string(),
             "${1}[REDACTED]@",
         ),
+        // Rules below capture the secret name as `n`, so names ending in a
+        // quantity suffix (NOT_SECRET_SUFFIX) can be skipped.
         // Assignments: NAME=value (shell, env, query strings, flags).
         (
-            format!(r"(?i)\b({name})([ \t]*=[ \t]*){VALUE}"),
-            "${1}${2}[REDACTED]",
+            format!(r"(?i)\b(?P<n>{name})(?P<sep>[ \t]*=[ \t]*){VALUE}"),
+            "${n}${sep}[REDACTED]",
         ),
         // Quoted keys: "name": value (JSON).
         (
-            format!(r#"(?i)("{name}"[ \t]*:[ \t]*){VALUE}"#),
-            "${1}[REDACTED]",
+            format!(r#"(?i)"(?P<n>{name})(?P<sep>"[ \t]*:[ \t]*){VALUE}"#),
+            "\"${n}${sep}[REDACTED]",
         ),
-        // Keys at the start of a line: name: value (YAML, headers). Not
-        // mid-sentence, so "unexpected token: foo" is left alone.
+        // name: "quoted value" anywhere, e.g. derived Debug output
+        // `Cfg { password: "x" }`. Quoted values only, so prose such as
+        // "unexpected token: foo" is left alone.
         (
-            format!(r"(?im)^([ \t]*{name}[ \t]*:[ \t]*){VALUE}"),
-            "${1}[REDACTED]",
+            format!(r#"(?i)\b(?P<n>{name})(?P<sep>[ \t]*:[ \t]*)"(?:[^"\\\r\n]|\\.)*""#),
+            "${n}${sep}[REDACTED]",
         ),
-        // Space-separated flags: --password value
+        // Keys at the start of a line: name: value (YAML, headers).
         (
-            format!(r"(?i)((?:^|[ \t])--?{name})([ \t]+)[^\s-]\S*"),
-            "${1}${2}[REDACTED]",
+            format!(r"(?im)^(?P<pre>[ \t]*)(?P<n>{name})(?P<sep>[ \t]*:[ \t]*){VALUE}"),
+            "${pre}${n}${sep}[REDACTED]",
+        ),
+        // Space-separated flags: --password value / --token "two words"
+        (
+            format!(
+                r#"(?i)(?P<pre>(?:^|[ \t])--?)(?P<n>{name})(?P<sep>[ \t]+)(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s-]\S*)"#
+            ),
+            "${pre}${n}${sep}[REDACTED]",
         ),
     ]
 }
@@ -106,6 +126,8 @@ impl std::error::Error for InvalidPattern {}
 #[derive(Debug, Clone)]
 pub struct SensitiveDetector {
     rules: Vec<(Regex, String)>,
+    secret_name: Regex,
+    not_secret: Regex,
 }
 
 impl SensitiveDetector {
@@ -131,12 +153,28 @@ impl SensitiveDetector {
                 .map_err(|message| InvalidPattern { index, message })?;
             rules.push((re, REDACTED.to_string()));
         }
-        Ok(Self { rules })
+        let fixed = |pattern: String| {
+            Regex::new(&pattern).map_err(|e| InvalidPattern {
+                index: usize::MAX,
+                message: format!("built-in pattern: {e}"),
+            })
+        };
+        Ok(Self {
+            rules,
+            secret_name: fixed(format!("(?i)^{}$", secret_name()))?,
+            not_secret: fixed(NOT_SECRET_SUFFIX.to_string())?,
+        })
     }
 
     /// Whether `text` contains anything sensitive.
     pub fn is_sensitive(&self, text: &str) -> bool {
-        self.rules.iter().any(|(re, _)| re.is_match(text))
+        matches!(self.redact(text), Cow::Owned(_))
+    }
+
+    /// Whether a field or variable called `name` holds a secret, such as
+    /// `password` or `api_key` (but not `max_tokens`).
+    pub fn is_secret_name(&self, name: &str) -> bool {
+        self.secret_name.is_match(name) && !self.not_secret.is_match(name)
     }
 
     /// `text` with every sensitive value replaced. Borrows when nothing
@@ -144,10 +182,29 @@ impl SensitiveDetector {
     pub fn redact<'a>(&self, text: &'a str) -> Cow<'a, str> {
         let mut out = Cow::Borrowed(text);
         for (re, replacement) in &self.rules {
-            if let Cow::Owned(replaced) = re.replace_all(&out, replacement.as_str()) {
-                out = Cow::Owned(replaced);
+            let replaced = re.replace_all(&out, |caps: &Captures<'_>| {
+                self.replacement(caps, replacement)
+            });
+            if let Cow::Owned(replaced) = replaced {
+                if replaced != *out {
+                    out = Cow::Owned(replaced);
+                }
             }
         }
+        out
+    }
+
+    /// The text for one match: unchanged when the captured name is a
+    /// quantity (`max_tokens`), otherwise the rule's replacement.
+    fn replacement(&self, caps: &Captures<'_>, template: &str) -> String {
+        let quantity = caps
+            .name("n")
+            .is_some_and(|n| self.not_secret.is_match(n.as_str()));
+        if quantity {
+            return caps[0].to_string();
+        }
+        let mut out = String::new();
+        caps.expand(template, &mut out);
         out
     }
 }
@@ -348,6 +405,66 @@ mod tests {
         let out = detector().redact("API_KEY=\nnext line");
 
         assert_eq!(out, "API_KEY=\nnext line");
+    }
+
+    // --- cases raised by the ECC security re-review of PR #6 ---
+
+    #[test]
+    fn recognizes_secret_field_names() {
+        let d = detector();
+        for name in [
+            "password",
+            "token",
+            "API_KEY",
+            "access_token",
+            "client_secret",
+            "key",
+        ] {
+            assert!(d.is_secret_name(name), "{name:?}");
+        }
+        for name in [
+            "item_id",
+            "session_id",
+            "stage",
+            "monkey",
+            "keyboard",
+            "message",
+        ] {
+            assert!(!d.is_secret_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn redacts_debug_formatted_struct_fields() {
+        assert_redacted(
+            r#"Cfg { user: "bob", password: "dbgsecret8" }"#,
+            "dbgsecret8",
+        );
+        let out = detector().redact(r#"Cfg { user: "bob", password: "dbgsecret8" }"#);
+        assert!(out.contains(r#"user: "bob""#), "{out}");
+    }
+
+    #[test]
+    fn token_counts_are_not_secrets() {
+        let d = detector();
+        for text in [
+            "max_tokens=4096",
+            "tokens=12",
+            "input_tokens: 5",
+            "token_count=5",
+            "--max-tokens 100",
+        ] {
+            assert_eq!(d.redact(text), text, "{text:?} changed");
+            assert!(!d.is_sensitive(text), "{text:?} flagged");
+        }
+        for name in ["max_tokens", "tokens", "token_count", "output_tokens"] {
+            assert!(!d.is_secret_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn redacts_quoted_space_separated_flag_value() {
+        assert_redacted(r#"run --token "two words" --x"#, "words");
     }
 
     #[test]

@@ -510,7 +510,17 @@ mod tests {
             .with_writer(move || writer.clone())
             .with_ansi(false)
             .finish();
-        tracing::subscriber::with_default(subscriber, f);
+        // tracing caches callsite interest process-wide; a test that hit a
+        // callsite with no subscriber may have cached it as disabled. Run
+        // captures one at a time and rebuild the cache under this subscriber.
+        static CAPTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _serial = CAPTURE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
+            f()
+        });
         String::from_utf8(buf.0.lock().unwrap().clone()).unwrap()
     }
 
