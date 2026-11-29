@@ -28,6 +28,9 @@ pub struct SessionManager {
     store: Option<Box<dyn SessionStore>>,
     /// Whether the last storage operation succeeded.
     healthy: bool,
+    /// An expiry purge that storage did not perform. Memory is already
+    /// purged, so the next new session retries it in storage.
+    purge_pending: bool,
     sessions: HashMap<SessionId, SessionRecord>,
     retention: Duration,
 }
@@ -39,6 +42,7 @@ impl SessionManager {
         Self {
             store,
             healthy: true,
+            purge_pending: false,
             sessions: HashMap::new(),
             retention,
         }
@@ -117,9 +121,11 @@ impl SessionManager {
         let before = self.sessions.len();
         self.sessions.retain(|_, s| s.last_active_at >= cutoff);
         let removed = before - self.sessions.len();
-        match self.with_store("purge expired sessions", |store| {
+        let result = self.with_store("purge expired sessions", |store| {
             store.purge_inactive_before(cutoff)
-        }) {
+        });
+        self.purge_pending = matches!(result, Some(Err(_)));
+        match result {
             Some(Ok(count)) => count,
             _ => removed,
         }
@@ -146,12 +152,13 @@ impl SessionManager {
     }
 
     /// Finds or creates `id` in memory and marks it active at `now`. A new
-    /// session first purges expired ones, but only when there are any, so a
-    /// burst of new sessions does not delete from storage each time.
+    /// session first purges expired ones, but only when there are any (or a
+    /// failed purge is pending), so a burst of new sessions does not delete
+    /// from storage each time.
     fn touch(&mut self, id: &SessionId, now: Timestamp) -> &SessionRecord {
         if !self.sessions.contains_key(id) {
             let cutoff = self.cutoff(now);
-            if self.sessions.values().any(|s| s.last_active_at < cutoff) {
+            if self.purge_pending || self.sessions.values().any(|s| s.last_active_at < cutoff) {
                 self.purge_expired(now);
             }
         }

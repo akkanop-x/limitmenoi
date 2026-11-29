@@ -125,11 +125,20 @@ impl Database {
         Ok(db)
     }
 
-    /// Creates or checks the schema. The version is read inside an
-    /// `IMMEDIATE` transaction, so two processes opening a new database at
-    /// the same time cannot both create the tables.
+    /// Creates or checks the schema. When it is not current, the version is
+    /// read again inside an `IMMEDIATE` transaction, so two processes opening
+    /// a new database at the same time cannot both create the tables.
     fn migrate(&mut self) -> Result<(), String> {
         let text = |e: rusqlite::Error| e.to_string();
+        let current: i64 = self
+            .conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(text)?;
+        if current == SCHEMA_VERSION {
+            // Already current: no write lock, so opening never waits for
+            // another process that is writing.
+            return Ok(());
+        }
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -139,7 +148,7 @@ impl Database {
             .map_err(text)?;
         if version > SCHEMA_VERSION {
             return Err(format!(
-                "schema version {version} is newer than this build supports                  ({SCHEMA_VERSION}); upgrade LimitMeNoi"
+                "schema version {version} is newer than this build supports ({SCHEMA_VERSION}); upgrade LimitMeNoi"
             ));
         }
         if version < 1 {
@@ -316,14 +325,27 @@ impl SessionStore for Database {
             .map_err(store_error)
     }
 
+    /// Deletes the selected sessions, then checkpoints the write-ahead log so
+    /// the deleted pages are overwritten in the database file instead of
+    /// lingering in the log. The checkpoint is best effort: another
+    /// connection reading at the same time can keep it from completing.
     fn purge(&mut self, filter: &PurgeFilter) -> Result<usize, StoreError> {
-        match filter {
+        let deleted = match filter {
             PurgeFilter::All => self.conn.execute("DELETE FROM sessions", []),
             PurgeFilter::Session(id) => self
                 .conn
                 .execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()]),
         }
-        .map_err(store_error)
+        .map_err(store_error)?;
+        if deleted > 0 {
+            let checkpoint = self
+                .conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+            if let Err(error) = checkpoint {
+                tracing::debug!(error = %error, "write-ahead log checkpoint after purge did not run");
+            }
+        }
+        Ok(deleted)
     }
 }
 

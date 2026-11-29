@@ -266,3 +266,31 @@ fn an_existing_database_file_is_made_private() {
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
 }
+
+#[test]
+fn an_explicit_purge_leaves_no_session_in_the_files() {
+    let dir = scratch_dir("purge-files");
+    let path = dir.join(DATABASE_FILE);
+    let mut db = Database::open(&path).unwrap();
+    db.record_item(&session("a:purge-me", 0), &item("a:purge-me", "i1"))
+        .unwrap();
+
+    assert_eq!(db.purge(&PurgeFilter::All).unwrap(), 1);
+
+    // Checked while the connection is still open, with its log on disk.
+    for file in std::fs::read_dir(&dir).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("a:purge-me"));
+    }
+}
+
+#[test]
+fn opening_a_current_database_twice_at_once_works() {
+    let dir = scratch_dir("two-openers");
+    let path = dir.join(DATABASE_FILE);
+    let _first = Database::open(&path).unwrap();
+
+    let second = Database::open(&path);
+
+    assert!(second.is_ok(), "{:?}", second.err());
+}

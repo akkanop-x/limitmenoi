@@ -452,3 +452,24 @@ fn timestamps_clamp_at_the_epoch() {
     assert_eq!(at(5).saturating_sub(Duration::MAX), at(0));
     assert!(Timestamp::now() > at(0));
 }
+
+#[test]
+fn an_expiry_purge_that_storage_refused_is_retried_by_the_next_new_session() {
+    let store = FakeStore::default();
+    let mut sessions = manager(&store);
+    sessions.resolve(&sid("a:old"), at(0));
+    store.state().fail = true;
+    sessions.purge_expired(at(8 * DAY));
+    assert_eq!(store.state().sessions.len(), 1, "storage refused the purge");
+
+    store.state().fail = false;
+    sessions.resolve(&sid("a:new"), at(8 * DAY));
+
+    let ids: Vec<_> = store
+        .state()
+        .sessions
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    assert_eq!(ids, [sid("a:new")]);
+}
