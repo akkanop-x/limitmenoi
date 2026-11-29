@@ -6,10 +6,14 @@
 //! Protection rules mark lines that must survive every filtering rule; they
 //! always run and never appear in a [`RuleSet`].
 
+mod protect;
+
 use std::collections::BTreeSet;
 
 use crate::config::RulesConfig;
 use crate::model::PolicyLevel;
+
+pub use protect::{ProtectedLines, protect};
 
 code_enum! {
     /// A rule, by its configuration ID.
