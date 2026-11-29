@@ -536,6 +536,19 @@ error: boom",
     }
 
     #[test]
+    fn converting_crlf_to_lf_keeps_protected_lines() {
+        fn to_lf(content: &str) -> String {
+            content.replace("\r\n", "\n")
+        }
+        let p = pipeline(vec![Box::new(Rewrite("lf", to_lf))], &Recorder::default());
+
+        let r = p.optimize(item("error: boom\r\nnoise\r\n"));
+
+        assert_eq!(r.optimized, "error: boom\nnoise\n");
+        assert_eq!(r.applied.len(), 1);
+    }
+
+    #[test]
     fn pipeline_is_deterministic_with_protection() {
         let p = pipeline(
             vec![

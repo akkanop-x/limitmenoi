@@ -20,6 +20,8 @@ pub enum Exclusion {
     Path,
     /// `[policy.exclusions].commands`
     Command,
+    /// The policy could not be built, so nothing is modified (fail closed).
+    PolicyUnavailable,
 }
 
 /// The policy every stage obeys for one item.
@@ -52,6 +54,9 @@ pub struct PolicyResolver {
     paths: Vec<PathGlob>,
     commands: Vec<CommandGlob>,
     protected_patterns: Vec<Regex>,
+    /// Set when the configured policy could not be built: every item is
+    /// excluded.
+    unavailable: bool,
 }
 
 impl PolicyResolver {
@@ -68,7 +73,13 @@ impl PolicyResolver {
         })?;
         let protected_patterns = compile(
             &exclusions.protected_patterns,
-            |p| Regex::new(p).map_err(|e| e.to_string()),
+            |p| match Regex::new(p) {
+                Ok(re) if re.is_match("") => {
+                    Err("matches the empty string, which would protect every line".to_string())
+                }
+                Ok(re) => Ok(re),
+                Err(e) => Err(e.to_string()),
+            },
             |i, e| invalid(format!("policy.exclusions.protected_patterns[{i}]"), e),
         )?;
         Ok(Self {
@@ -83,6 +94,7 @@ impl PolicyResolver {
             paths,
             commands,
             protected_patterns,
+            unavailable: false,
         })
     }
 
@@ -97,6 +109,17 @@ impl PolicyResolver {
             paths: Vec::new(),
             commands: Vec::new(),
             protected_patterns: Vec::new(),
+            unavailable: false,
+        }
+    }
+
+    /// A resolver for a policy that could not be built: every item is
+    /// excluded with [`Exclusion::PolicyUnavailable`], so no stage modifies
+    /// anything the user may have excluded.
+    pub fn unavailable(level: PolicyLevel) -> PolicyResolver {
+        Self {
+            unavailable: true,
+            ..Self::fixed(level)
         }
     }
 
@@ -110,15 +133,24 @@ impl PolicyResolver {
             .and_then(|(adapter, _)| self.adapter_levels.get(adapter))
             .copied()
             .unwrap_or(self.level);
+        let excluded = self.exclusion(item);
+        // An excluded item reaches no stage, so its protection is not needed.
+        let protected = match excluded {
+            Some(_) => ProtectedLines::default(),
+            None => protect(&item.body, &self.protected_patterns),
+        };
         ResolvedPolicy {
             level,
             rules: effective_rules(level, &self.rules),
-            excluded: self.exclusion(item),
-            protected: protect(&item.body, &self.protected_patterns),
+            excluded,
+            protected,
         }
     }
 
     fn exclusion(&self, item: &ContentItem) -> Option<Exclusion> {
+        if self.unavailable {
+            return Some(Exclusion::PolicyUnavailable);
+        }
         if self.content_kinds.contains(&item.kind) {
             return Some(Exclusion::ContentKind);
         }

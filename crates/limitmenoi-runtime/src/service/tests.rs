@@ -534,3 +534,13 @@ async fn excluded_items_are_recorded_as_excluded() {
         [limitmenoi_core::session::ItemOutcome::Excluded]
     );
 }
+
+#[test]
+fn a_policy_that_cannot_be_built_passes_every_item_through() {
+    let mut cfg = Config::default();
+    cfg.policy.exclusions.protected_patterns = vec!["(".to_string()];
+
+    let resolver = policy_resolver(&cfg);
+
+    assert!(resolver.resolve(&item("x")).excluded.is_some());
+}

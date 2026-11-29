@@ -91,13 +91,13 @@ impl fmt::Display for ReloadError {
 impl std::error::Error for ReloadError {}
 
 /// The policy resolver for `config`. A validated configuration always
-/// builds one; if it somehow does not, the error is logged and the item
-/// policy falls back to `policy.level` with no exclusions or user patterns
-/// (built-in protection still applies). Never panics.
+/// builds one; if it somehow does not, the error is logged and every item
+/// passes through unchanged (fail closed: no exclusion can be missed).
+/// Never panics.
 pub fn policy_resolver(config: &Config) -> PolicyResolver {
     PolicyResolver::new(config).unwrap_or_else(|error| {
-        tracing::error!(%error, "cannot build the policy; using the policy level only");
-        PolicyResolver::fixed(config.policy.level)
+        tracing::error!(%error, "cannot build the policy; passing every item through");
+        PolicyResolver::unavailable(config.policy.level)
     })
 }
 

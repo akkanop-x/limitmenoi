@@ -8,39 +8,98 @@ use regex::Regex;
 
 /// A `[policy.exclusions].paths` glob.
 ///
-/// `**` matches any characters including `/`; `*` and `?` stop at `/`. The
-/// pattern may match the whole path or any suffix starting after a `/`
-/// (gitignore-like), so `secrets/**` matches `/home/u/proj/secrets/key`.
-/// `\` in paths is treated as `/`, and ASCII case is ignored.
+/// - `**` matches any characters including `/` (`**/` may also match
+///   nothing); `*` and `?` stop at `/`. Wildcards match newlines too.
+/// - The pattern may match the whole path or any part of it that starts
+///   after a `/` (or a drive's `:`), and a match also covers everything
+///   below it, so `secrets`, `secrets/` and `secrets/**` all match
+///   `/home/u/proj/secrets/key`.
+/// - `\` is a separator in both pattern and path; case is ignored (Unicode
+///   simple case folding).
+/// - A path is checked as given and with `.`, `..` and repeated separators
+///   collapsed; either match excludes it. Symlinks are not resolved.
 #[derive(Debug, Clone)]
 pub struct PathGlob(Regex);
 
 impl PathGlob {
     /// Compiles `pattern`, or returns why it cannot be compiled.
     pub fn new(pattern: &str) -> Result<PathGlob, String> {
-        let body = translate(pattern, "[^/]*", "[^/]", true);
-        Regex::new(&format!("(?i)^(?:.*/)?{body}$"))
+        let pattern = pattern.replace('\\', "/");
+        let pattern = pattern.trim_matches('/');
+        let body = translate_path(pattern);
+        Regex::new(&format!("(?is)^(?:.*[/:])?{body}(?:/.*)?$"))
             .map(Self)
             .map_err(|e| e.to_string())
     }
 
     /// Whether `path` matches.
     pub fn is_match(&self, path: &str) -> bool {
-        self.0.is_match(&path.replace('\\', "/"))
+        let path = path.replace('\\', "/");
+        self.0.is_match(&path) || self.0.is_match(&normalize(&path))
     }
 }
 
+/// The path with empty and `.` segments removed and `..` applied lexically.
+fn normalize(path: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            other => segments.push(other),
+        }
+    }
+    let joined = segments.join("/");
+    if path.starts_with('/') {
+        format!("/{joined}")
+    } else {
+        joined
+    }
+}
+
+/// The regex body for a path glob.
+fn translate_path(pattern: &str) -> String {
+    let mut body = String::new();
+    let mut rest = pattern;
+    while let Some(c) = rest.chars().next() {
+        if let Some(after) = rest.strip_prefix("**/") {
+            body.push_str("(?:.*/)?");
+            rest = after;
+        } else if let Some(after) = rest.strip_prefix("**") {
+            body.push_str(".*");
+            rest = after;
+        } else {
+            match c {
+                '*' => body.push_str("[^/]*"),
+                '?' => body.push_str("[^/]"),
+                other => body.push_str(&regex::escape(other.encode_utf8(&mut [0; 4]))),
+            }
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    body
+}
+
 /// A `[policy.exclusions].commands` glob, matched against the whole command
-/// string (trimmed). `*` matches any characters and `?` one character.
-/// Case-sensitive.
+/// string (trimmed). `*` matches any characters, newlines included, and `?`
+/// one character. Case-sensitive.
 #[derive(Debug, Clone)]
 pub struct CommandGlob(Regex);
 
 impl CommandGlob {
     /// Compiles `pattern`, or returns why it cannot be compiled.
     pub fn new(pattern: &str) -> Result<CommandGlob, String> {
-        let body = translate(pattern, ".*", ".", false);
-        Regex::new(&format!("^{body}$"))
+        let body: String = pattern
+            .chars()
+            .map(|c| match c {
+                '*' => ".*".to_string(),
+                '?' => ".".to_string(),
+                other => regex::escape(other.encode_utf8(&mut [0; 4])),
+            })
+            .collect();
+        Regex::new(&format!("(?s)^{body}$"))
             .map(Self)
             .map_err(|e| e.to_string())
     }
@@ -49,25 +108,6 @@ impl CommandGlob {
     pub fn is_match(&self, command: &str) -> bool {
         self.0.is_match(command.trim())
     }
-}
-
-/// The regex body for a glob: `star` for `*`, `one` for `?`, `.*` for `**`
-/// when `double_star` is set, every other character escaped.
-fn translate(pattern: &str, star: &str, one: &str, double_star: bool) -> String {
-    let mut body = String::new();
-    let mut chars = pattern.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '*' if double_star && chars.peek() == Some(&'*') => {
-                chars.next();
-                body.push_str(".*");
-            }
-            '*' => body.push_str(star),
-            '?' => body.push_str(one),
-            other => body.push_str(&regex::escape(other.encode_utf8(&mut [0; 4]))),
-        }
-    }
-    body
 }
 
 #[cfg(test)]
@@ -125,6 +165,42 @@ mod tests {
     #[test]
     fn windows_paths_and_case_are_matched() {
         assert!(path("secrets/**").is_match(r"C:\Proj\Secrets\key.pem"));
+    }
+
+    #[test]
+    fn wildcards_match_across_newlines() {
+        assert!(command("git commit*").is_match("git commit -m \"a\nb\""));
+        assert!(command("*").is_match("a\nb"));
+        assert!(path("secrets/**").is_match("secrets/key\n.pem"));
+        assert!(path("secrets/**").is_match("a\nb/secrets/key"));
+    }
+
+    #[test]
+    fn backslashes_in_patterns_are_separators() {
+        let glob = path(r"src\secrets\**");
+        assert!(glob.is_match("src/secrets/k"));
+        assert!(glob.is_match(r"src\secrets\k"));
+        assert!(path(r"C:\proj\secrets\**").is_match(r"C:\proj\secrets\k"));
+    }
+
+    #[test]
+    fn directory_patterns_cover_their_contents() {
+        for pattern in ["secrets", "secrets/", "/secrets/**", "secrets/**"] {
+            let glob = path(pattern);
+            assert!(glob.is_match("secrets/key"), "{pattern}");
+            assert!(glob.is_match("/home/u/secrets/key"), "{pattern}");
+        }
+        assert!(path("**/x.rs").is_match("x.rs"));
+        assert!(path("src/**/x.rs").is_match("src/x.rs"));
+        assert!(path("src/**/x.rs").is_match("src/a/b/x.rs"));
+    }
+
+    #[test]
+    fn dot_segments_and_repeated_separators_cannot_hide_a_path() {
+        assert!(path("config/secrets/**").is_match("config/public/../secrets/k"));
+        assert!(path("secrets/*").is_match("secrets//key"));
+        assert!(path("secrets/*").is_match("secrets/./key"));
+        assert!(path("secrets/**").is_match(r"C:secrets\key"));
     }
 
     #[test]

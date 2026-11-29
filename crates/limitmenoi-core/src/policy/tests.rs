@@ -116,3 +116,21 @@ fn a_fixed_resolver_uses_the_level_defaults_only() {
     assert_eq!(policy.excluded, None);
     assert_eq!(policy.protected.lines(), ["error: boom"]);
 }
+
+#[test]
+fn excluded_items_skip_protection_work() {
+    let r = resolver("[policy.exclusions]\ncontent_kinds = [\"build_log\"]\n");
+
+    let policy = r.resolve(&item("a:1", ContentKind::BuildLog, "error: boom"));
+
+    assert!(policy.protected.is_empty());
+}
+
+#[test]
+fn an_unavailable_policy_excludes_every_item() {
+    let r = PolicyResolver::unavailable(PolicyLevel::Advanced);
+
+    let policy = r.resolve(&item("a:1", ContentKind::TerminalOutput, "x"));
+
+    assert_eq!(policy.excluded, Some(Exclusion::PolicyUnavailable));
+}

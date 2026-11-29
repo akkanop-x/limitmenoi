@@ -397,3 +397,12 @@ fn invalid_protected_pattern_is_still_reported_with_its_index() {
 
     assert_eq!(key, "policy.exclusions.protected_patterns[1]");
 }
+
+#[test]
+fn rejects_a_protected_pattern_matching_the_empty_string() {
+    let key = invalid_key(load(
+        "[policy.exclusions]\nprotected_patterns = [\"ok\", \"a*\"]\n",
+    ));
+
+    assert_eq!(key, "policy.exclusions.protected_patterns[1]");
+}

@@ -28,6 +28,13 @@ static ERRORS_AND_PATHS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"^\s+at .+:\d+(:\d+)?\)?\s*$",
         // rustc location arrows.
         r"^\s*--> .+:\d+(:\d+)?",
+        // Package-manager and tool failures (counts must be non-zero).
+        r"\bERR!",
+        r"(?i)\bexception\b",
+        r"(?i)\b[1-9][0-9]*\s+(errors|warnings)\b",
+        r"(?i)\b(command|build) failed\b",
+        r"(?i)\bsegmentation fault\b",
+        r"(?i)\bexit (status|code) [1-9][0-9]*",
         // A file path with a line number: `path.ext:12`, `path.ext:12:3`,
         // `path.ext(12,3)`.
         r"[A-Za-z0-9_./\\-]+\.[A-Za-z0-9]+:\d+",
@@ -41,8 +48,11 @@ static TEST_FAILURES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     compile(&[
         // cargo test, pytest and summary lines.
         r"\bFAILED\b",
-        // go test.
+        // go test: a failing test and a failing package.
         r"^\s*--- FAIL:",
+        r"^FAIL\b",
+        // Summary counts such as `1 failed` (pytest, Jest).
+        r"(?i)\b[1-9][0-9]*\s+failed\b",
         // Jest failure headings.
         r"^\s*●",
         // Assertions.
@@ -56,6 +66,10 @@ static TEST_FAILURES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     ])
 });
 
+/// ANSI escape sequences (CSI, such as colours).
+static ANSI: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]").expect("valid ANSI pattern"));
+
 fn compile(patterns: &[&str]) -> Vec<Regex> {
     patterns
         .iter()
@@ -65,8 +79,17 @@ fn compile(patterns: &[&str]) -> Vec<Regex> {
 
 /// The distinct protected lines of an item, in order of first occurrence,
 /// each without a trailing `\r`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+///
+/// Its `Debug` output shows only how many lines there are, never their
+/// text, so it cannot leak content into logs.
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct ProtectedLines(Vec<String>);
+
+impl std::fmt::Debug for ProtectedLines {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ProtectedLines({} lines)", self.0.len())
+    }
+}
 
 impl ProtectedLines {
     /// The protected lines.
@@ -100,11 +123,14 @@ pub fn protect(text: &str, user_patterns: &[Regex]) -> ProtectedLines {
     let mut seen = HashSet::new();
     let mut lines = Vec::new();
     for line in text.split('\n').map(without_cr) {
+        // Colour codes are stripped for matching only; the protected line
+        // is the original text.
+        let plain = ANSI.replace_all(line, "");
         let protected = ERRORS_AND_PATHS
             .iter()
             .chain(TEST_FAILURES.iter())
             .chain(user_patterns)
-            .any(|rule| rule.is_match(line));
+            .any(|rule| rule.is_match(&plain));
         if protected && seen.insert(line) {
             lines.push(line.to_string());
         }

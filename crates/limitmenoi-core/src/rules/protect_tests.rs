@@ -151,3 +151,63 @@ fn nothing_protected_is_always_preserved() {
     assert!(protected.is_empty());
     assert!(protected.preserved_in(""));
 }
+
+#[test]
+fn debug_output_never_shows_protected_text() {
+    let protected = protect("error: secret detail", &[]);
+
+    let debug = format!("{protected:?}");
+
+    assert!(!debug.contains("secret detail"), "{debug}");
+    assert!(debug.contains('1'), "{debug}");
+}
+
+#[test]
+fn ansi_coloured_errors_are_protected_verbatim() {
+    let coloured = "\x1b[1m\x1b[31merror\x1b[0m: boom";
+    let rustc = "\x1b[0m\x1b[1m\x1b[38;5;9merror[E0308]\x1b[0m: x";
+
+    let protected = protect(&format!("{coloured}\n{rustc}\nplain"), &[]);
+
+    assert_eq!(protected.lines(), [coloured, rustc]);
+}
+
+#[test]
+fn package_manager_and_tool_failures() {
+    check(
+        &[
+            "npm ERR! code ELIFECYCLE",
+            "FAIL\texample.com/m\t0.1s",
+            "=== 1 failed, 2 passed in 0.12s ===",
+            "Tests:       1 failed, 1 total",
+            "Found 2 errors in 1 file.",
+            "Exception in thread \"main\" java.lang.NullPointerException",
+            "Command failed with exit code 1.",
+            "exit status 1",
+            "error: build failed",
+            "Segmentation fault (core dumped)",
+        ],
+        &[
+            "=== 3 passed in 0.12s ===",
+            "Tests:       2 passed, 2 total",
+        ],
+    );
+}
+
+#[test]
+fn zero_failure_counts_are_not_protected() {
+    check(
+        &[],
+        &["0 failed", "Found 0 errors in 0 files.", "exit status 0"],
+    );
+}
+
+#[test]
+fn interleaved_repeats_need_one_copy_in_order() {
+    let protected = protect("A\nB\nA", &[Regex::new(r"^[AB]$").unwrap()]);
+
+    assert_eq!(protected.lines(), ["A", "B"]);
+    assert!(protected.preserved_in("A\nB"));
+    assert!(protected.preserved_in("A\nB\nA"));
+    assert!(!protected.preserved_in("B\nA"));
+}

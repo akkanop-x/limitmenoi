@@ -57,7 +57,7 @@ Later sources override earlier ones key by key. Policy **exclusions and protecti
 | `paths` | array of glob strings | `[]` | Content from these paths is never modified | [Policy Engine](subsystems/policy-engine.md) |
 | `commands` | array of patterns | `[]` | Output of these commands is never modified | [Policy Engine](subsystems/policy-engine.md) |
 | `content_kinds` | array of `ContentKind` names in snake case (`"terminal_output"`, `"build_log"`, `"test_result"`, `"search_result"`, `"file_content"`, `"context"`) | `[]` | Content kinds passed through unchanged | [Policy Engine](subsystems/policy-engine.md) |
-| `protected_patterns` | array of regex strings | `[]` | Spans matching these are always preserved | [Policy Engine](subsystems/policy-engine.md) |
+| `protected_patterns` | array of regex strings | `[]` | Lines containing a match are always preserved. A pattern that matches the empty string is rejected (it would protect every line). | [Policy Engine](subsystems/policy-engine.md) |
 
 ### `[rules]`
 
