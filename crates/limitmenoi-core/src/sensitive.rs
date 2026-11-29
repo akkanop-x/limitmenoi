@@ -177,6 +177,22 @@ impl SensitiveDetector {
         self.secret_name.is_match(name) && !self.not_secret.is_match(name)
     }
 
+    /// Whether a field `name` with this `value` must be redacted. Like
+    /// [`is_secret_name`](Self::is_secret_name), except that a quantity
+    /// name (`max_tokens`) is exempt only while its value is a number, so
+    /// `refresh_tokens = "abc"` is still redacted.
+    pub fn is_secret_field(&self, name: &str, value: &str) -> bool {
+        self.secret_name.is_match(name) && !self.is_quantity(name, value)
+    }
+
+    /// A quantity-named field holding a plain number: not a secret.
+    fn is_quantity(&self, name: &str, value: &str) -> bool {
+        let digits = value.trim().trim_matches(|c| c == '"' || c == '\'');
+        self.not_secret.is_match(name)
+            && !digits.is_empty()
+            && digits.chars().all(|c| c.is_ascii_digit())
+    }
+
     /// `text` with every sensitive value replaced. Borrows when nothing
     /// matched.
     pub fn redact<'a>(&self, text: &'a str) -> Cow<'a, str> {
@@ -195,11 +211,16 @@ impl SensitiveDetector {
     }
 
     /// The text for one match: unchanged when the captured name is a
-    /// quantity (`max_tokens`), otherwise the rule's replacement.
+    /// quantity holding a number (`max_tokens=4096`), otherwise the rule's
+    /// replacement. The value is everything after the `sep` group.
     fn replacement(&self, caps: &Captures<'_>, template: &str) -> String {
-        let quantity = caps
-            .name("n")
-            .is_some_and(|n| self.not_secret.is_match(n.as_str()));
+        let quantity = match (caps.name("n"), caps.name("sep"), caps.get(0)) {
+            (Some(n), Some(sep), Some(all)) => {
+                let value = &all.as_str()[sep.end() - all.start()..];
+                self.is_quantity(n.as_str(), value)
+            }
+            _ => false,
+        };
         if quantity {
             return caps[0].to_string();
         }
@@ -460,6 +481,27 @@ mod tests {
         for name in ["max_tokens", "tokens", "token_count", "output_tokens"] {
             assert!(!d.is_secret_name(name), "{name:?}");
         }
+    }
+
+    #[test]
+    fn quantity_names_with_non_numeric_values_are_still_secrets() {
+        for (input, secret) in [
+            ("refresh_tokens=abc", "abc"),
+            ("SECRET_TOKENS=s3", "s3"),
+            ("api_token_count=hunter2", "hunter2"),
+            ("token_limit=tl9", "tl9"),
+            ("Cfg { access_tokens: \"at1\" }", "at1"),
+        ] {
+            assert_redacted(input, secret);
+        }
+        let d = detector();
+        assert!(d.is_secret_field("refresh_tokens", "abc"));
+        assert!(!d.is_secret_field("refresh_tokens", "12"));
+        assert!(!d.is_secret_field("max_tokens", "\"4096\""));
+        assert!(
+            d.is_secret_field("password", "1234"),
+            "numeric passwords stay secret"
+        );
     }
 
     #[test]

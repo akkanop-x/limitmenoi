@@ -264,6 +264,16 @@ mod tests {
     }
 
     #[test]
+    fn quantity_named_fields_with_text_values_are_redacted() {
+        let logs = capture("", || {
+            tracing::warn!(refresh_tokens = "rt-secret", max_tokens = 4096u64, "oauth");
+        });
+
+        assert!(!logs.contains("rt-secret"), "{logs}");
+        assert!(logs.contains("4096"), "{logs}");
+    }
+
+    #[test]
     fn token_counts_are_not_redacted() {
         let logs = capture("", || {
             tracing::info!(max_tokens = 4096u64, input_tokens = 5u64, "usage tokens=12");

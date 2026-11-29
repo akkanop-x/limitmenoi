@@ -32,12 +32,14 @@ pub(super) struct Redactor(pub(super) Option<Arc<SensitiveDetector>>);
 
 impl Redactor {
     /// Redacts one value. A field whose *name* marks a secret (`password`,
-    /// `api_key`) is redacted whole, whatever its value looks like.
+    /// `api_key`) is redacted whole, whatever its value looks like; a
+    /// quantity name (`max_tokens`) is kept only while its value is a number.
     fn apply(&self, name: &str, value: Value) -> Value {
         let Some(detector) = &self.0 else {
             return value;
         };
-        if detector.is_secret_name(name) {
+        let (Value::Text(raw) | Value::Raw(raw)) = &value;
+        if detector.is_secret_field(name, raw) {
             return Value::Text(limitmenoi_core::sensitive::REDACTED.to_string());
         }
         match value {
