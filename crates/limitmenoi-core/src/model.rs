@@ -13,7 +13,7 @@ pub enum PolicyLevel {
     /// Removes only clearly redundant information. The default.
     #[default]
     Safe,
-    /// The default balance between reduction and preservation.
+    /// A middle ground between reduction and preservation.
     Balanced,
     /// Stronger reduction under user-defined policies.
     Advanced,
