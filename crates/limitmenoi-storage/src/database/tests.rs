@@ -67,14 +67,13 @@ fn sessions_round_trip_and_saving_again_replaces() {
 #[test]
 fn items_round_trip_in_append_order_with_their_operations() {
     let mut db = memory();
-    db.save_session(&session("a:1", 0)).unwrap();
     let first = item("a:1", "i1");
     let mut second = item("a:1", "i2");
     second.operations.clear();
     second.outcome = ItemOutcome::Optimized;
 
-    db.append_item(&first).unwrap();
-    db.append_item(&second).unwrap();
+    db.record_item(&session("a:1", 0), &first).unwrap();
+    db.record_item(&session("a:1", 1), &second).unwrap();
 
     assert_eq!(
         db.load_items(&SessionId::new("a:1")).unwrap(),
@@ -83,20 +82,53 @@ fn items_round_trip_in_append_order_with_their_operations() {
 }
 
 #[test]
-fn an_item_for_an_unsaved_session_is_rejected() {
+fn recording_an_item_saves_its_session_too() {
+    let mut db = memory();
+    let mut record = session("a:1", 5);
+    db.record_item(&record, &item("a:1", "i1")).unwrap();
+    assert_eq!(db.load_sessions().unwrap(), [record.clone()]);
+
+    record.last_active_at = at(9);
+    db.record_item(&record, &item("a:1", "i2")).unwrap();
+
+    assert_eq!(db.load_sessions().unwrap(), [record]);
+    assert_eq!(db.count_rows("items"), 2);
+}
+
+#[test]
+fn an_item_that_does_not_match_its_session_is_rejected_whole() {
     let mut db = memory();
 
-    assert!(db.append_item(&item("a:missing", "i1")).is_err());
-    assert_eq!(db.count_rows("item_operations"), 0);
+    assert!(
+        db.record_item(&session("a:1", 0), &item("a:other", "i1"))
+            .is_err()
+    );
+    assert_eq!(db.count_rows("sessions"), 0);
+    assert_eq!(db.count_rows("items"), 0);
+}
+
+#[test]
+fn an_item_that_cannot_be_decoded_is_skipped_on_load() {
+    let mut db = memory();
+    db.record_item(&session("a:1", 0), &item("a:1", "good"))
+        .unwrap();
+    db.record_item(&session("a:1", 0), &item("a:1", "bad"))
+        .unwrap();
+    db.corrupt_item_kind("bad");
+
+    let loaded = db.load_items(&SessionId::new("a:1")).unwrap();
+
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].item_id, ItemId::new("good"));
 }
 
 #[test]
 fn purging_inactive_sessions_removes_their_items_too() {
     let mut db = memory();
-    db.save_session(&session("a:old", 5)).unwrap();
-    db.save_session(&session("a:edge", 10)).unwrap();
-    db.append_item(&item("a:old", "i1")).unwrap();
-    db.append_item(&item("a:edge", "i2")).unwrap();
+    db.record_item(&session("a:old", 5), &item("a:old", "i1"))
+        .unwrap();
+    db.record_item(&session("a:edge", 10), &item("a:edge", "i2"))
+        .unwrap();
 
     assert_eq!(db.purge_inactive_before(at(10)).unwrap(), 1);
 
@@ -116,8 +148,7 @@ fn purging_inactive_sessions_removes_their_items_too() {
 fn purge_on_request_removes_one_session_or_all() {
     let mut db = memory();
     for id in ["a:1", "a:2", "a:3"] {
-        db.save_session(&session(id, 0)).unwrap();
-        db.append_item(&item(id, "i")).unwrap();
+        db.record_item(&session(id, 0), &item(id, "i")).unwrap();
     }
 
     let one = PurgeFilter::Session(SessionId::new("a:1"));
@@ -150,8 +181,10 @@ fn open_creates_the_directory_and_data_survives_reopening() {
     let path = dir.join("nested").join(DATABASE_FILE);
     {
         let mut db = Database::open(&path).unwrap();
-        db.save_session(&session("a:1", 3)).unwrap();
-        db.append_item(&item("a:1", "i1")).unwrap();
+        db.record_item(&session("a:1", 3), &item("a:1", "i1"))
+            .unwrap();
+        assert_eq!(db.pragma_text("journal_mode"), "wal");
+        assert_eq!(db.pragma_text("secure_delete"), "1");
     }
 
     let mut db = Database::open(&path).unwrap();
@@ -183,7 +216,6 @@ fn the_database_file_never_contains_content() {
     );
     {
         let mut db = Database::open(&path).unwrap();
-        db.save_session(&session("a:1", 0)).unwrap();
         let record = ItemRecord::new(
             SessionId::new("a:1"),
             ItemId::new("i1"),
@@ -191,7 +223,7 @@ fn the_database_file_never_contains_content() {
             &result,
             at(1),
         );
-        db.append_item(&record).unwrap();
+        db.record_item(&session("a:1", 0), &record).unwrap();
     }
 
     let bytes = std::fs::read(&path).unwrap();
@@ -218,4 +250,19 @@ fn new_directories_and_the_file_are_private_to_the_owner() {
     assert_eq!(mode(path.parent().unwrap()), 0o700);
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&path), 0o600);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_existing_database_file_is_made_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch_dir("loose");
+    let path = dir.join(DATABASE_FILE);
+    drop(Database::open(&path).unwrap());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    drop(Database::open(&path).unwrap());
+
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
 }

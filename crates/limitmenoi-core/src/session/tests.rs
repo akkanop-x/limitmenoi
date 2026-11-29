@@ -64,8 +64,15 @@ impl SessionStore for FakeStore {
         Ok(())
     }
 
-    fn append_item(&mut self, item: &ItemRecord) -> Result<(), StoreError> {
-        self.check()?.items.push(item.clone());
+    fn record_item(
+        &mut self,
+        session: &SessionRecord,
+        item: &ItemRecord,
+    ) -> Result<(), StoreError> {
+        let mut state = self.check()?;
+        state.sessions.retain(|s| s.id != session.id);
+        state.sessions.push(session.clone());
+        state.items.push(item.clone());
         Ok(())
     }
 
@@ -170,11 +177,13 @@ fn recording_an_item_creates_its_session_and_stores_the_item() {
 
     sessions.record(&record);
 
-    assert_eq!(
-        sessions.session(&sid("a:1")).unwrap().last_active_at,
-        at(2_000)
-    );
-    assert_eq!(store.state().items, [record]);
+    let session = sessions.session(&sid("a:1")).unwrap().clone();
+    assert_eq!(session.last_active_at, at(2_000));
+    let state = store.state();
+    assert_eq!(state.items, [record]);
+    assert_eq!(state.sessions, [session]);
+    // The session and the item are written together, in one store call.
+    assert_eq!(state.calls, 1);
 }
 
 #[test]
@@ -278,18 +287,18 @@ fn purge_on_request_removes_one_session_or_all() {
     sessions.record(&item("a:2", "i2", at(0)));
     sessions.record(&item("a:3", "i3", at(0)));
 
-    assert_eq!(sessions.purge(&PurgeFilter::Session(sid("a:1"))), 1);
+    assert_eq!(sessions.purge(&PurgeFilter::Session(sid("a:1"))), Ok(1));
     assert!(sessions.session(&sid("a:1")).is_none());
     assert_eq!(store.state().items.len(), 2);
 
-    assert_eq!(sessions.purge(&PurgeFilter::All), 2);
+    assert_eq!(sessions.purge(&PurgeFilter::All), Ok(2));
     assert_eq!(sessions.sessions().count(), 0);
     assert!(store.state().sessions.is_empty());
     assert!(store.state().items.is_empty());
 }
 
 #[test]
-fn a_storage_failure_keeps_state_in_memory_and_stops_using_storage() {
+fn a_storage_failure_keeps_state_in_memory_and_storage_is_used_again_once_it_works() {
     let store = FakeStore::default();
     let mut sessions = manager(&store);
     sessions.resolve(&sid("a:1"), at(1_000));
@@ -297,15 +306,58 @@ fn a_storage_failure_keeps_state_in_memory_and_stops_using_storage() {
 
     store.state().fail = true;
     sessions.record(&item("a:1", "i1", at(2_000)));
-    assert!(!sessions.is_persistent());
-    let calls = store.state().calls;
-
-    // Everything keeps working in memory, without touching storage again.
     sessions.record(&item("a:2", "i2", at(3_000)));
-    assert!(sessions.end(&sid("a:2"), at(4_000)));
-    assert_eq!(sessions.purge(&PurgeFilter::Session(sid("a:1"))), 1);
-    assert_eq!(sessions.sessions().count(), 1);
-    assert_eq!(store.state().calls, calls);
+    assert!(!sessions.is_persistent());
+    assert_eq!(
+        sessions.session(&sid("a:1")).unwrap().last_active_at,
+        at(2_000)
+    );
+    assert_eq!(sessions.sessions().count(), 2);
+    assert!(store.state().items.is_empty());
+
+    // A transient failure does not disable storage for the process.
+    store.state().fail = false;
+    let next = item("a:2", "i3", at(4_000));
+    sessions.record(&next);
+    assert!(sessions.is_persistent());
+    let state = store.state();
+    assert_eq!(state.items, [next]);
+    assert!(state.sessions.iter().any(|s| s.id == sid("a:2")));
+}
+
+#[test]
+fn a_purge_that_storage_cannot_perform_is_reported() {
+    let store = FakeStore::default();
+    let mut sessions = manager(&store);
+    sessions.resolve(&sid("a:1"), at(0));
+    store.state().fail = true;
+
+    assert!(sessions.purge(&PurgeFilter::Session(sid("a:1"))).is_err());
+    assert!(sessions.purge(&PurgeFilter::All).is_err());
+    // Memory is purged regardless, so nothing re-saves the session.
+    assert_eq!(sessions.sessions().count(), 0);
+    assert_eq!(store.state().sessions.len(), 1);
+}
+
+#[test]
+fn purge_counts_sessions_known_only_to_storage() {
+    let store = FakeStore::default();
+    manager(&store).resolve(&sid("a:1"), at(0));
+
+    // Not recovered, so the session is in storage but not in memory.
+    let mut sessions = manager(&store);
+
+    assert_eq!(sessions.purge(&PurgeFilter::Session(sid("a:1"))), Ok(1));
+    assert!(store.state().sessions.is_empty());
+}
+
+#[test]
+fn a_memory_only_manager_purges_without_storage() {
+    let mut sessions = SessionManager::new(None, Duration::from_millis(DAY));
+    sessions.resolve(&sid("a:1"), at(0));
+
+    assert!(!sessions.is_persistent());
+    assert_eq!(sessions.purge(&PurgeFilter::All), Ok(1));
 }
 
 #[test]
@@ -371,16 +423,15 @@ fn every_pass_through_reason_maps_to_an_outcome() {
 
 #[test]
 fn storage_codes_round_trip() {
-    for outcome in ItemOutcome::ALL {
+    for &outcome in ItemOutcome::ALL {
         assert_eq!(ItemOutcome::parse(outcome.as_str()), Some(outcome));
     }
-    for state in [
-        SessionState::Active,
-        SessionState::Dormant,
-        SessionState::Ended,
-    ] {
+    for &state in SessionState::ALL {
         assert_eq!(SessionState::parse(state.as_str()), Some(state));
     }
+    assert_eq!(SessionState::ALL.len(), 3);
+    assert_eq!(ItemOutcome::ALL.len(), 5);
+    assert_eq!(ContentKind::ALL.len(), 6);
     assert_eq!(ItemOutcome::parse("bogus"), None);
     assert_eq!(SessionState::parse("bogus"), None);
     assert_eq!(ContentKind::parse("bogus"), None);
@@ -388,7 +439,7 @@ fn storage_codes_round_trip() {
 
 #[test]
 fn content_kind_codes_match_the_configuration_spelling() {
-    for kind in ContentKind::ALL {
+    for &kind in ContentKind::ALL {
         let de: StrDeserializer<'_, DeError> = kind.as_str().into_deserializer();
         assert_eq!(ContentKind::deserialize(de), Ok(kind));
         assert_eq!(ContentKind::parse(kind.as_str()), Some(kind));

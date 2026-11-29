@@ -17,7 +17,7 @@ use limitmenoi_core::session::{
     SessionStore, StoreError, Timestamp,
 };
 use limitmenoi_core::{ContentKind, ItemId, SessionId};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, Row, TransactionBehavior, params};
 
 /// File name of the database inside `storage.data_dir`.
 pub const DATABASE_FILE: &str = "limitmenoi.db";
@@ -102,33 +102,52 @@ impl Database {
         Self::init(conn).map_err(|e| fail(&e))
     }
 
+    /// Connection settings, then the schema.
+    ///
+    /// - `foreign_keys`: deleting a session cascades to its items.
+    /// - `journal_mode = WAL` with `synchronous = NORMAL`: one cheap commit
+    ///   per item, and readers (the CLI) do not block the service.
+    /// - `secure_delete`: purged records are overwritten, not left in free
+    ///   pages of the file.
     fn init(conn: Connection) -> Result<Self, String> {
+        let text = |e: rusqlite::Error| e.to_string();
         conn.pragma_update(None, "foreign_keys", true)
-            .map_err(|e| e.to_string())?;
+            .map_err(text)?;
+        conn.pragma_update(None, "secure_delete", true)
+            .map_err(text)?;
+        // In-memory databases report "memory" and ignore WAL.
+        conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))
+            .map_err(text)?;
+        conn.pragma_update(None, "synchronous", "NORMAL")
+            .map_err(text)?;
         let mut db = Self { conn };
         db.migrate()?;
         Ok(db)
     }
 
+    /// Creates or checks the schema. The version is read inside an
+    /// `IMMEDIATE` transaction, so two processes opening a new database at
+    /// the same time cannot both create the tables.
     fn migrate(&mut self) -> Result<(), String> {
-        let version: i64 = self
+        let text = |e: rusqlite::Error| e.to_string();
+        let tx = self
             .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(text)?;
+        let version: i64 = tx
             .pragma_query_value(None, "user_version", |row| row.get(0))
-            .map_err(|e| e.to_string())?;
+            .map_err(text)?;
         if version > SCHEMA_VERSION {
             return Err(format!(
-                "schema version {version} is newer than this build supports \
-                 ({SCHEMA_VERSION}); upgrade LimitMeNoi"
+                "schema version {version} is newer than this build supports                  ({SCHEMA_VERSION}); upgrade LimitMeNoi"
             ));
         }
         if version < 1 {
-            let tx = self.conn.transaction().map_err(|e| e.to_string())?;
-            tx.execute_batch(SCHEMA_V1).map_err(|e| e.to_string())?;
+            tx.execute_batch(SCHEMA_V1).map_err(text)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)
-                .map_err(|e| e.to_string())?;
-            tx.commit().map_err(|e| e.to_string())?;
+                .map_err(text)?;
         }
-        Ok(())
+        tx.commit().map_err(text)
     }
 
     fn load_operations(&self, item: i64) -> rusqlite::Result<Vec<RecordedOperation>> {
@@ -159,6 +178,29 @@ impl Database {
     }
 
     #[cfg(test)]
+    fn corrupt_item_kind(&self, item_id: &str) {
+        self.conn
+            .execute(
+                "UPDATE items SET kind = 'bogus' WHERE item_id = ?1",
+                [item_id],
+            )
+            .unwrap();
+    }
+
+    #[cfg(test)]
+    fn pragma_text(&self, name: &str) -> String {
+        self.conn
+            .pragma_query_value(None, name, |row| {
+                row.get::<_, rusqlite::types::Value>(0).map(|v| match v {
+                    rusqlite::types::Value::Text(t) => t,
+                    rusqlite::types::Value::Integer(i) => i.to_string(),
+                    other => format!("{other:?}"),
+                })
+            })
+            .unwrap()
+    }
+
+    #[cfg(test)]
     fn set_schema_version(&self, version: i64) {
         self.conn
             .pragma_update(None, "user_version", version)
@@ -185,7 +227,7 @@ impl SessionStore for Database {
             match row.map_err(store_error)? {
                 (_, Some(session)) => sessions.push(session),
                 (id, None) => tracing::warn!(
-                    session_id = %id,
+                    session_id = ?id,
                     "skipping a stored session record that cannot be decoded"
                 ),
             }
@@ -194,33 +236,19 @@ impl SessionStore for Database {
     }
 
     fn save_session(&mut self, session: &SessionRecord) -> Result<(), StoreError> {
-        self.conn
-            .prepare_cached(
-                "INSERT INTO sessions (id, agent, state, started_at, last_active_at, ended_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (id) DO UPDATE SET
-                     agent = excluded.agent,
-                     state = excluded.state,
-                     started_at = excluded.started_at,
-                     last_active_at = excluded.last_active_at,
-                     ended_at = excluded.ended_at",
-            )
-            .and_then(|mut stmt| {
-                stmt.execute(params![
-                    session.id.as_str(),
-                    session.agent,
-                    session.state.as_str(),
-                    to_sql(session.started_at.as_millis()),
-                    to_sql(session.last_active_at.as_millis()),
-                    session.ended_at.map(|t| to_sql(t.as_millis())),
-                ])
-            })
-            .map(drop)
-            .map_err(store_error)
+        upsert_session(&self.conn, session).map_err(store_error)
     }
 
-    fn append_item(&mut self, item: &ItemRecord) -> Result<(), StoreError> {
+    fn record_item(
+        &mut self,
+        session: &SessionRecord,
+        item: &ItemRecord,
+    ) -> Result<(), StoreError> {
+        if item.session_id != session.id {
+            return Err(StoreError::new("item does not belong to the given session"));
+        }
         let tx = self.conn.transaction().map_err(store_error)?;
+        upsert_session(&tx, session).map_err(store_error)?;
         tx.execute(
             "INSERT INTO items (session_id, item_id, kind, recorded_at, outcome,
                                 original_bytes, optimized_bytes)
@@ -268,7 +296,7 @@ impl SessionStore for Database {
         for (row, item) in rows {
             let Some(mut item) = item else {
                 tracing::warn!(
-                    session_id = %session,
+                    session_id = ?session.as_str(),
                     "skipping a stored item record that cannot be decoded"
                 );
                 continue;
@@ -297,6 +325,30 @@ impl SessionStore for Database {
         }
         .map_err(store_error)
     }
+}
+
+/// Inserts or updates a session row. `ON CONFLICT DO UPDATE`, not
+/// `REPLACE`: `REPLACE` deletes the row, which would cascade to its items.
+fn upsert_session(conn: &Connection, session: &SessionRecord) -> rusqlite::Result<()> {
+    conn.prepare_cached(
+        "INSERT INTO sessions (id, agent, state, started_at, last_active_at, ended_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (id) DO UPDATE SET
+             agent = excluded.agent,
+             state = excluded.state,
+             started_at = excluded.started_at,
+             last_active_at = excluded.last_active_at,
+             ended_at = excluded.ended_at",
+    )?
+    .execute(params![
+        session.id.as_str(),
+        session.agent,
+        session.state.as_str(),
+        to_sql(session.started_at.as_millis()),
+        to_sql(session.last_active_at.as_millis()),
+        session.ended_at.map(|t| to_sql(t.as_millis())),
+    ])
+    .map(drop)
 }
 
 /// A session row, or `None` when a value is out of range or unknown.
@@ -359,14 +411,24 @@ fn create_private_dir_all(dir: &Path) -> std::io::Result<()> {
 }
 
 /// Creates the file if missing (`0600` on Unix) without truncating it, so
-/// SQLite never creates it with the process umask.
+/// SQLite never creates it with the process umask. On Unix an existing file
+/// readable by others is tightened to `0600` through the open handle.
 fn create_private_file(path: &Path) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(false);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         options.mode(0o600);
+        let file = options.open(path)?;
+        let mode = file.metadata()?.permissions().mode();
+        if mode & 0o077 != 0 {
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
     }
-    options.open(path).map(drop)
+    #[cfg(not(unix))]
+    {
+        options.open(path).map(drop)
+    }
 }

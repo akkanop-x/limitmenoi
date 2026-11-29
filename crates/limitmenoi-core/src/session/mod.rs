@@ -48,32 +48,16 @@ impl Timestamp {
     }
 }
 
-/// Lifecycle state of a session (see the state diagram in `session-manager.md`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionState {
-    /// Items are arriving.
-    Active,
-    /// Recovered after a service restart; resumes on the next item.
-    Dormant,
-    /// The adapter reported the end of the agent session.
-    Ended,
-}
-
-impl SessionState {
-    /// The code used in storage.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Active => "active",
-            Self::Dormant => "dormant",
-            Self::Ended => "ended",
-        }
-    }
-
-    /// The state for a code from [`SessionState::as_str`].
-    pub fn parse(code: &str) -> Option<Self> {
-        [Self::Active, Self::Dormant, Self::Ended]
-            .into_iter()
-            .find(|state| state.as_str() == code)
+code_enum! {
+    /// Lifecycle state of a session (see the state diagram in `session-manager.md`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionState {
+        /// Items are arriving.
+        Active => "active",
+        /// Recovered after a service restart; resumes on the next item.
+        Dormant => "dormant",
+        /// The adapter reported the end of the agent session.
+        Ended => "ended",
     }
 }
 
@@ -117,47 +101,21 @@ impl SessionRecord {
     }
 }
 
-/// How one item ended. Mirrors [`Outcome`] without borrowed data, so it can be
-/// stored and loaded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ItemOutcome {
-    /// All stages ran.
-    Optimized,
-    /// Passed through after a stage error or panic.
-    StageError,
-    /// Passed through after `service.optimization_timeout`.
-    Timeout,
-    /// Passed through because it exceeded `security.max_input_bytes`.
-    InputTooLarge,
-    /// Passed through because the service was shutting down.
-    ShuttingDown,
-}
-
-impl ItemOutcome {
-    const ALL: [Self; 5] = [
-        Self::Optimized,
-        Self::StageError,
-        Self::Timeout,
-        Self::InputTooLarge,
-        Self::ShuttingDown,
-    ];
-
-    /// The code used in storage.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Optimized => "optimized",
-            Self::StageError => "stage_error",
-            Self::Timeout => "timeout",
-            Self::InputTooLarge => "input_too_large",
-            Self::ShuttingDown => "shutting_down",
-        }
-    }
-
-    /// The outcome for a code from [`ItemOutcome::as_str`].
-    pub fn parse(code: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|outcome| outcome.as_str() == code)
+code_enum! {
+    /// How one item ended. Mirrors [`Outcome`] without borrowed data, so it
+    /// can be stored and loaded.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum ItemOutcome {
+        /// All stages ran.
+        Optimized => "optimized",
+        /// Passed through after a stage error or panic.
+        StageError => "stage_error",
+        /// Passed through after `service.optimization_timeout`.
+        Timeout => "timeout",
+        /// Passed through because it exceeded `security.max_input_bytes`.
+        InputTooLarge => "input_too_large",
+        /// Passed through because the service was shutting down.
+        ShuttingDown => "shutting_down",
     }
 }
 
@@ -273,8 +231,10 @@ pub trait SessionStore: Send {
     /// Inserts or replaces a session record.
     fn save_session(&mut self, session: &SessionRecord) -> Result<(), StoreError>;
 
-    /// Appends an item record. Its session must already be saved.
-    fn append_item(&mut self, item: &ItemRecord) -> Result<(), StoreError>;
+    /// Saves `session` (as [`SessionStore::save_session`]) and appends
+    /// `item` to it, in one transaction: one write per item on the hot path.
+    fn record_item(&mut self, session: &SessionRecord, item: &ItemRecord)
+    -> Result<(), StoreError>;
 
     /// The item records of a session, in the order they were appended.
     fn load_items(&mut self, session: &SessionId) -> Result<Vec<ItemRecord>, StoreError>;

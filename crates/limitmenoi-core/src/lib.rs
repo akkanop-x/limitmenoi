@@ -7,6 +7,9 @@
 //!
 //! See `docs/architecture/subsystems/core.md`.
 
+#[macro_use]
+mod macros;
+
 pub mod config;
 mod model;
 mod pipeline;
