@@ -69,6 +69,8 @@ Later sources override earlier ones key by key. Policy **exclusions and protecti
 
 Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) cannot be disabled.
 
+The filtering rules in effect are the defaults for the policy level, plus `enabled`, minus `disabled`. Rule IDs are matched without regard to case or surrounding spaces; an unknown ID, or a rule listed in both `enabled` and `disabled`, is rejected at validation.
+
 ### `[dedup]`
 
 | Key | Type | Default | Purpose | Subsystem |
