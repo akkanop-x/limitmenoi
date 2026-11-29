@@ -10,6 +10,7 @@
 pub mod config;
 mod model;
 mod pipeline;
+pub mod sensitive;
 
 pub use model::{AppliedOperation, ContentItem, ContentKind, ItemId, PolicyLevel, SessionId};
 pub use pipeline::{

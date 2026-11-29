@@ -189,7 +189,17 @@ impl StagedPipeline {
 
     /// Optimizes one item. Never returns an error: if any stage fails, the
     /// original content is returned unchanged with a pass-through outcome.
+    ///
+    /// Logging carries identifiers only; content is never logged.
     pub fn optimize(&self, item: ContentItem) -> OptimizationResult {
+        let span = tracing::debug_span!(
+            "optimize",
+            item_id = %item.id,
+            session_id = %item.session_id,
+            kind = ?item.kind,
+            policy = ?self.policy,
+        );
+        let _guard = span.enter();
         self.events.emit(CoreEvent::ItemReceived {
             item: item.id.clone(),
         });
@@ -201,35 +211,64 @@ impl StagedPipeline {
             policy: self.policy,
         };
 
-        let mut content = item.body.clone();
+        match self.run_stages(&ctx, &item.body) {
+            Ok((optimized, applied)) => {
+                tracing::debug!(operations = applied.len(), "item optimized");
+                self.events
+                    .emit(CoreEvent::ItemOptimized { item: ctx.item_id });
+                OptimizationResult {
+                    original: item.body,
+                    optimized,
+                    applied,
+                    outcome: Outcome::Optimized,
+                }
+            }
+            Err(failed_stage) => {
+                let reason = PassThroughReason::StageError {
+                    stage: Some(failed_stage),
+                };
+                self.events.emit(CoreEvent::ItemPassedThrough {
+                    item: ctx.item_id,
+                    reason: reason.clone(),
+                });
+                OptimizationResult::pass_through(item.body, reason)
+            }
+        }
+    }
+
+    /// Runs every stage in order. On the first error, logs a warning and
+    /// returns the failing stage's name; no partial result is kept.
+    fn run_stages(
+        &self,
+        ctx: &StageContext,
+        body: &str,
+    ) -> Result<(String, Vec<AppliedOperation>), &'static str> {
+        let mut content = body.to_string();
         let mut applied = Vec::new();
         for stage in &self.stages {
-            match stage.apply(&ctx, &content) {
+            let _stage = tracing::trace_span!("stage", stage = stage.name()).entered();
+            match stage.apply(ctx, &content) {
                 Ok(out) => {
+                    tracing::trace!(operations = out.applied.len(), "stage applied");
                     content = out.content;
                     applied.extend(out.applied);
                 }
-                Err(_) => {
-                    let reason = PassThroughReason::StageError {
-                        stage: Some(stage.name()),
-                    };
-                    self.events.emit(CoreEvent::ItemPassedThrough {
-                        item: ctx.item_id,
-                        reason: reason.clone(),
-                    });
-                    return OptimizationResult::pass_through(item.body, reason);
+                Err(error) => {
+                    // StageError messages must not contain content (see
+                    // StageError::new). IDs are repeated here because the
+                    // optimize span is disabled at the warn level.
+                    tracing::warn!(
+                        item_id = %ctx.item_id,
+                        session_id = %ctx.session_id,
+                        stage = stage.name(),
+                        error = %error,
+                        "stage failed; passing original content through"
+                    );
+                    return Err(stage.name());
                 }
             }
         }
-
-        self.events
-            .emit(CoreEvent::ItemOptimized { item: ctx.item_id });
-        OptimizationResult {
-            original: item.body,
-            optimized: content,
-            applied,
-            outcome: Outcome::Optimized,
-        }
+        Ok((content, applied))
     }
 }
 
@@ -449,6 +488,70 @@ mod tests {
 
         let dump = format!("{:?}", rec.events());
         assert!(!dump.contains(secret), "event leaked content: {dump}");
+    }
+
+    /// Runs `f` with a subscriber that captures log lines at `level` and above.
+    fn capture_logs(level: tracing::Level, f: impl FnOnce()) -> String {
+        #[derive(Clone, Default)]
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Buf {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buf = Buf::default();
+        let writer = buf.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(level)
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::with_default(subscriber, f);
+        String::from_utf8(buf.0.lock().unwrap().clone()).unwrap()
+    }
+
+    #[test]
+    fn stage_error_logs_a_warning_with_item_stage_and_reason() {
+        let rec = Recorder::default();
+        let p = pipeline(vec![Box::new(Fail)], &rec);
+
+        // At WARN the optimize span is disabled, so the event itself must
+        // carry the identifiers.
+        let logs = capture_logs(tracing::Level::WARN, || {
+            p.optimize(item("x"));
+        });
+
+        let warn = logs
+            .lines()
+            .find(|l| l.contains("WARN"))
+            .unwrap_or_else(|| panic!("no warning in:\n{logs}"));
+        assert!(warn.contains("item-1"), "{warn}");
+        assert!(warn.contains("test:session-1"), "{warn}");
+        assert!(warn.contains("fail"), "{warn}");
+        assert!(warn.contains("injected failure"), "{warn}");
+    }
+
+    #[test]
+    fn logs_never_contain_content() {
+        let rec = Recorder::default();
+        let secret = "API_KEY=sk-test-not-a-real-key";
+        let ok = pipeline(vec![Box::new(Append("a"))], &rec);
+        let failing = pipeline(vec![Box::new(Append("a")), Box::new(Fail)], &rec);
+
+        let logs = capture_logs(tracing::Level::TRACE, || {
+            ok.optimize(item(secret));
+            failing.optimize(item(secret));
+        });
+
+        assert!(!logs.is_empty(), "expected pipeline logs at TRACE");
+        assert!(
+            !logs.contains("sk-test"),
+            "content leaked into logs:\n{logs}"
+        );
     }
 
     #[test]

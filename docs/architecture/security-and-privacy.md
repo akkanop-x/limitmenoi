@@ -114,6 +114,8 @@ flowchart LR
 - Content from paths or commands the user excluded via policy.
 - User-configured `security.sensitive_patterns`.
 
+**Implementation (Phase 1):** `limitmenoi-core` module `sensitive` provides the detector. Built-in classes: private-key blocks; upper-case environment-variable assignments whose names contain `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD` or `KEY`; lower-case `password`/`passwd`/`pwd`/`secret`/`token`/`api_key` assignments; bearer tokens; passwords inside `scheme://user:password@host` URLs. Names are kept and only values are replaced with `[REDACTED]`; a user pattern's whole match is replaced. Diagnostic log lines are redacted as a whole before they are written. Setting `logging.redact_sensitive = false` turns this off for metadata only; content bodies are still never logged.
+
 **Handling:**
 
 | Destination | Default behavior for sensitive items |

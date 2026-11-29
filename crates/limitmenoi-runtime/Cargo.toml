@@ -12,6 +12,8 @@ limitmenoi-core.workspace = true
 limitmenoi-engine.workspace = true
 limitmenoi-adapters.workspace = true
 limitmenoi-storage.workspace = true
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "std"] }
 
 [lints]
 workspace = true
