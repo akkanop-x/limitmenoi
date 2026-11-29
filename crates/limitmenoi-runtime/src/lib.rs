@@ -5,13 +5,14 @@
 //! (fail-open), and is the only crate that opens sockets, pipes or HTTP
 //! listeners (dependency rule 4 in `docs/architecture/workspace-and-crates.md`).
 //!
-//! Phase 1 provides [`logging`] and the [`service`] lifecycle. Transports
+//! Phase 1 provides [`logging`], the [`service`] lifecycle and session
+//! recording ([`sessions`]). Transports
 //! (local API and IPC) arrive in Phase 3 (OQ-01).
 
 pub mod logging;
 pub mod service;
+pub mod sessions;
 
 // The crate graph (workspace-and-crates.md) is fixed in Phase 1, before code uses it.
 use limitmenoi_adapters as _;
 use limitmenoi_engine as _;
-use limitmenoi_storage as _;

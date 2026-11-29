@@ -386,3 +386,54 @@ async fn second_shutdown_keeps_the_service_stopped() {
 
     assert_eq!(service.state(), ServiceState::Stopped);
 }
+
+#[tokio::test]
+async fn every_item_outcome_is_recorded_once_in_its_session() {
+    use crate::sessions::SessionRecorder;
+    use limitmenoi_core::session::{ItemOutcome, RecordedOperation, SessionStore};
+    use limitmenoi_storage::database::{DATABASE_FILE, Database};
+
+    let dir = std::env::temp_dir()
+        .join("limitmenoi-runtime-tests")
+        .join(format!("service-sessions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join(DATABASE_FILE);
+    let recorder = SessionRecorder::start(Some(path.clone()), std::time::Duration::from_secs(3600));
+    let service = Service::start_with_sessions(
+        config("[security]\nmax_input_bytes = 8\n"),
+        |cfg, events| StagedPipeline::new(cfg.policy.level, vec![Box::new(Tag)], events),
+        Arc::new(Recorder::default()),
+        recorder.sink(),
+    );
+
+    service.optimize(item("small")).await;
+    service.optimize(item("much too large")).await;
+    service.shutdown().await;
+    service.optimize(item("late")).await;
+    drop(service);
+    drop(recorder);
+
+    let items = Database::open(&path)
+        .unwrap()
+        .load_items(&SessionId::new("test:s1"))
+        .unwrap();
+    let outcomes: Vec<_> = items.iter().map(|i| i.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [
+            ItemOutcome::Optimized,
+            ItemOutcome::InputTooLarge,
+            ItemOutcome::ShuttingDown
+        ]
+    );
+    assert_eq!(items[0].original_bytes, 5);
+    assert_eq!(items[0].optimized_bytes, "small|Safe".len() as u64);
+    assert_eq!(
+        items[0].operations,
+        [RecordedOperation {
+            stage: "tag".to_string(),
+            operation: "tag".to_string(),
+        }]
+    );
+    assert_eq!(items[1].original_bytes, items[1].optimized_bytes);
+}

@@ -10,8 +10,11 @@ use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use limitmenoi_core::config::{Config, ConfigError};
+use limitmenoi_core::session::{ItemRecord, Timestamp};
+
+use crate::sessions::SessionSink;
 use limitmenoi_core::{
-    ContentItem, CoreEvent, EventSink, ItemId, OptimizationResult, Outcome, PassThroughReason,
+    ContentItem, CoreEvent, EventSink, OptimizationResult, Outcome, PassThroughReason,
     StagedPipeline,
 };
 
@@ -94,6 +97,8 @@ struct Inner {
     /// Held for reading by every in-flight item; shutdown takes it for
     /// writing, so it waits until they have all finished.
     in_flight: tokio::sync::RwLock<()>,
+    /// Where each item's outcome is recorded, if anywhere.
+    sessions: Option<SessionSink>,
 }
 
 /// The running LimitMeNoi service. Cheap to clone.
@@ -110,6 +115,27 @@ impl Service {
         build: impl Fn(&Config, Box<dyn EventSink>) -> StagedPipeline + Send + Sync + 'static,
         events: Arc<dyn EventSink>,
     ) -> Self {
+        Self::start_inner(config, Box::new(build), events, None)
+    }
+
+    /// [`Service::start`], also recording each item's outcome in its session
+    /// through `sessions` (see [`crate::sessions`]). Recording never blocks
+    /// or fails an item.
+    pub fn start_with_sessions(
+        config: Config,
+        build: impl Fn(&Config, Box<dyn EventSink>) -> StagedPipeline + Send + Sync + 'static,
+        events: Arc<dyn EventSink>,
+        sessions: SessionSink,
+    ) -> Self {
+        Self::start_inner(config, Box::new(build), events, Some(sessions))
+    }
+
+    fn start_inner(
+        config: Config,
+        build: Box<PipelineBuilder>,
+        events: Arc<dyn EventSink>,
+        sessions: Option<SessionSink>,
+    ) -> Self {
         let pipeline = build(&config, Box::new(PipelineSink(Arc::clone(&events))));
         let service = Self {
             inner: Arc::new(Inner {
@@ -118,9 +144,10 @@ impl Service {
                     config,
                     pipeline: Arc::new(pipeline),
                 })),
-                build: Box::new(build),
+                build,
                 events,
                 in_flight: tokio::sync::RwLock::new(()),
+                sessions,
             }),
         };
         service.set_state(ServiceState::Ready);
@@ -218,7 +245,7 @@ impl Service {
         };
         match joined {
             Ok(result) => {
-                self.emit_outcome(fallback.id, &result);
+                self.finish(&fallback, &result);
                 result
             }
             // The stage that panicked is unknown at this boundary.
@@ -228,31 +255,42 @@ impl Service {
         }
     }
 
-    /// Emits the single outcome event for a result the pipeline produced.
-    fn emit_outcome(&self, item: ItemId, result: &OptimizationResult) {
+    /// Reports the single outcome of `item`: the outcome event, and the
+    /// item record in its session. Called once per item, with the result the
+    /// agent receives.
+    fn finish(&self, item: &ContentItem, result: &OptimizationResult) {
         let event = match &result.outcome {
-            Outcome::Optimized => CoreEvent::ItemOptimized { item },
+            Outcome::Optimized => CoreEvent::ItemOptimized {
+                item: item.id.clone(),
+            },
             Outcome::PassedThrough(reason) => CoreEvent::ItemPassedThrough {
-                item,
+                item: item.id.clone(),
                 reason: reason.clone(),
             },
         };
         self.inner.events.emit(event);
+        if let Some(sessions) = &self.inner.sessions {
+            sessions.record(ItemRecord::new(
+                item.session_id.clone(),
+                item.id.clone(),
+                item.kind,
+                result,
+                Timestamp::now(),
+            ));
+        }
     }
 
-    /// Logs and records a pass-through and returns the original content.
-    fn pass_through(&self, item: ContentItem, reason: PassThroughReason) -> OptimizationResult {
+    /// Logs and reports a pass-through and returns the original content.
+    fn pass_through(&self, mut item: ContentItem, reason: PassThroughReason) -> OptimizationResult {
         tracing::warn!(
             item_id = %item.id,
             session_id = %item.session_id,
             reason = ?reason,
             "passing original content through"
         );
-        self.inner.events.emit(CoreEvent::ItemPassedThrough {
-            item: item.id,
-            reason: reason.clone(),
-        });
-        OptimizationResult::pass_through(item.body, reason)
+        let result = OptimizationResult::pass_through(std::mem::take(&mut item.body), reason);
+        self.finish(&item, &result);
+        result
     }
 
     /// `Draining → Stopped`: new items pass through, and this returns once

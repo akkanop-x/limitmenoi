@@ -5,10 +5,13 @@
 //! time), the user configuration file, then command-line flags.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use limitmenoi_core::SessionId;
 use limitmenoi_core::config::{Config, ConfigError, ConfigLayer};
+use limitmenoi_core::session::{PurgeFilter, SessionStore};
+use limitmenoi_storage::database::Database;
 use limitmenoi_storage::filesystem::{self, ReadError};
 
 /// The shipped defaults, identical to the built-in defaults.
@@ -32,6 +35,55 @@ pub enum Command {
     /// Inspect or check the configuration.
     #[command(subcommand)]
     Config(ConfigCommand),
+    /// Manage stored session data.
+    #[command(subcommand)]
+    Data(DataCommand),
+}
+
+/// `limitmenoi data ...`
+#[derive(Debug, Subcommand)]
+pub enum DataCommand {
+    /// Delete stored sessions and their item records. Stop the service
+    /// first: a running service records new items for sessions it already
+    /// knows.
+    Purge(PurgeArgs),
+    /// Print the database path.
+    Path(ConfigArgs),
+}
+
+/// `limitmenoi data purge` arguments.
+#[derive(Debug, Args)]
+pub struct PurgeArgs {
+    /// Delete every session.
+    #[arg(long, conflicts_with = "session", required_unless_present = "session")]
+    pub all: bool,
+    /// Delete one session, by its identifier (for example `claude_code:abc`).
+    #[arg(long, value_name = "ID")]
+    pub session: Option<String>,
+    /// Where configuration comes from (for `storage.data_dir`).
+    #[command(flatten)]
+    pub config: ConfigArgs,
+}
+
+impl PurgeArgs {
+    /// What to delete.
+    pub fn filter(&self) -> PurgeFilter {
+        match &self.session {
+            Some(id) => PurgeFilter::Session(SessionId::new(id.clone())),
+            None => PurgeFilter::All,
+        }
+    }
+}
+
+/// Deletes the sessions `filter` selects from the database at `path` and
+/// returns how many. A missing database holds nothing: it is not created.
+pub fn purge_database(path: &Path, filter: &PurgeFilter) -> Result<usize, String> {
+    if !path.exists() {
+        return Ok(0);
+    }
+    let mut db = Database::open(path).map_err(|error| error.to_string())?;
+    db.purge(filter)
+        .map_err(|error| format!("cannot purge {}: {error}", path.display()))
 }
 
 /// `limitmenoi config ...`
@@ -274,5 +326,76 @@ mod tests {
     #[test]
     fn flags_layer_is_empty_without_flags() {
         assert_eq!(flags_layer(&ConfigArgs::default()), "");
+    }
+
+    #[test]
+    fn parses_data_purge_for_all_or_one_session() {
+        let all = Cli::try_parse_from(["limitmenoi", "data", "purge", "--all"]).unwrap();
+        let Command::Data(DataCommand::Purge(all)) = all.command else {
+            panic!("expected data purge");
+        };
+        assert_eq!(all.filter(), PurgeFilter::All);
+
+        let one =
+            Cli::try_parse_from(["limitmenoi", "data", "purge", "--session", "codex:42"]).unwrap();
+        let Command::Data(DataCommand::Purge(one)) = one.command else {
+            panic!("expected data purge");
+        };
+        assert_eq!(
+            one.filter(),
+            PurgeFilter::Session(limitmenoi_core::SessionId::new("codex:42"))
+        );
+    }
+
+    #[test]
+    fn data_purge_needs_exactly_one_target() {
+        assert!(Cli::try_parse_from(["limitmenoi", "data", "purge"]).is_err());
+        assert!(
+            Cli::try_parse_from(["limitmenoi", "data", "purge", "--all", "--session", "x"])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn purging_a_missing_database_deletes_nothing_and_creates_nothing() {
+        let dir = std::env::temp_dir()
+            .join("limitmenoi-cli-tests")
+            .join(format!("purge-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("limitmenoi.db");
+
+        assert_eq!(purge_database(&path, &PurgeFilter::All), Ok(0));
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn purging_deletes_the_selected_sessions() {
+        use limitmenoi_core::SessionId;
+        use limitmenoi_core::session::{SessionRecord, SessionStore, Timestamp};
+        use limitmenoi_storage::database::Database;
+
+        let dir = std::env::temp_dir()
+            .join("limitmenoi-cli-tests")
+            .join(format!("purge-some-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("limitmenoi.db");
+        {
+            let mut db = Database::open(&path).unwrap();
+            for id in ["a:1", "a:2", "a:3"] {
+                let record = SessionRecord::new(SessionId::new(id), Timestamp::now());
+                db.save_session(&record).unwrap();
+            }
+        }
+
+        let one = PurgeFilter::Session(SessionId::new("a:1"));
+        assert_eq!(purge_database(&path, &one), Ok(1));
+        assert_eq!(purge_database(&path, &PurgeFilter::All), Ok(2));
+        assert!(
+            Database::open(&path)
+                .unwrap()
+                .load_sessions()
+                .unwrap()
+                .is_empty()
+        );
     }
 }
