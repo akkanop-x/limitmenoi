@@ -10,6 +10,9 @@ repository.workspace = true
 # Dependency rule 1 (docs/architecture/workspace-and-crates.md): no other
 # workspace crate, no agent-specific code, and no Tokio (OQ-04).
 [dependencies]
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
 
 [lints]
 workspace = true

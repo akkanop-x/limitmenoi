@@ -2,10 +2,16 @@
 
 use std::fmt;
 
+use serde::Deserialize;
+
 /// Optimization policy level. See `docs/architecture/subsystems/policy-engine.md`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// Written in configuration as `"safe"`, `"balanced"` or `"advanced"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum PolicyLevel {
-    /// Removes only clearly redundant information.
+    /// Removes only clearly redundant information. The default.
+    #[default]
     Safe,
     /// The default balance between reduction and preservation.
     Balanced,
@@ -14,7 +20,10 @@ pub enum PolicyLevel {
 }
 
 /// The kind of content an adapter delivers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// Written in configuration in snake case, for example `"build_log"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ContentKind {
     /// Output of a terminal command.
     TerminalOutput,
