@@ -63,6 +63,10 @@ The default level is **`Safe`**.
 
 Precedence: **exclusion > protection > level**. An excluded item skips every transforming stage. A protected span survives every rule.
 
+## Implementation (Phase 2)
+
+`limitmenoi-core` module `policy` implements resolution: `PolicyResolver::new(&Config)` compiles the policy (and is what configuration validation runs, so a valid configuration always resolves), and `resolve(&ContentItem)` returns a `ResolvedPolicy { level, rules, excluded, protected }`. The level is `adapters.<name>.policy_level` for the adapter named by the session ID's prefix before the first `:`, else `policy.level`. The enabled filtering rules are the level's defaults (table above), plus `rules.enabled`, minus `rules.disabled`. Items carry an optional `source` (command, path) that adapters fill in (Phase 3); exclusions by path or command apply only when it is known. Exclusion globs are matched leniently, because a missed exclusion would modify content the user asked to leave alone: a path glob (`**` crosses directories, `*` and `?` do not) may match the whole path or any suffix after a `/`, ignores ASCII case and treats `\` as `/`, so `secrets/**` matches `/home/u/proj/secrets/key`; a command glob matches the whole trimmed command, with `*` matching any characters. Protected lines come from the protection rules of the [Rule Engine](rule-engine.md) and `protected_patterns`, each applied to one line at a time.
+
 ## Preservation Invariants
 
 1. Exclusions and protections override every level, including `Advanced`.

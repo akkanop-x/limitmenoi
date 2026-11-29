@@ -41,6 +41,7 @@ impl ItemIdentity {
             session_id,
             kind,
             body,
+            source: _,
         } = item;
         (
             Self {

@@ -73,6 +73,7 @@ fn item(body: &str) -> ContentItem {
         session_id: SessionId::new("test:s1"),
         kind: ContentKind::TerminalOutput,
         body: body.to_string(),
+        source: Default::default(),
     }
 }
 

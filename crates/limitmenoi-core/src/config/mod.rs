@@ -526,18 +526,11 @@ impl Config {
         }
     }
 
-    /// Configured regexes must compile; sensitive patterns must also not
-    /// match the empty string.
+    /// Policy patterns (exclusion globs, protected regexes) must compile:
+    /// building the resolver checks them, so validation and use agree.
+    /// Sensitive patterns must compile and not match the empty string.
     fn validate_patterns(&self) -> Result<(), ConfigError> {
-        let protected = &self.policy.exclusions.protected_patterns;
-        for (i, pattern) in protected.iter().enumerate() {
-            regex::Regex::new(pattern).map_err(|e| {
-                invalid(
-                    format!("policy.exclusions.protected_patterns[{i}]"),
-                    e.to_string(),
-                )
-            })?;
-        }
+        crate::policy::PolicyResolver::new(self)?;
         for (i, pattern) in self.security.sensitive_patterns.iter().enumerate() {
             crate::sensitive::compile_user_pattern(pattern)
                 .map_err(|message| invalid(format!("security.sensitive_patterns[{i}]"), message))?;

@@ -52,6 +52,7 @@ fn item(body: &str) -> ContentItem {
         session_id: SessionId::new("test:session-1"),
         kind: ContentKind::TestResult,
         body: body.to_string(),
+        source: Default::default(),
     }
 }
 

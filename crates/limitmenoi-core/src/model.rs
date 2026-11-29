@@ -87,6 +87,18 @@ pub struct ContentItem {
     pub kind: ContentKind,
     /// The content itself.
     pub body: String,
+    /// Where the content came from, when the adapter knows.
+    pub source: ItemSource,
+}
+
+/// Where an item's content came from. Used by path and command exclusions;
+/// each field is `None` when the adapter does not know it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ItemSource {
+    /// The command that produced the output, as the adapter received it.
+    pub command: Option<String>,
+    /// The file the content belongs to (absolute or relative).
+    pub path: Option<String>,
 }
 
 /// A record of one operation a stage applied to the content.

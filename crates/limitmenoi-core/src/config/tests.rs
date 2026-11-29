@@ -388,3 +388,12 @@ fn rejects_a_rule_both_enabled_and_disabled() {
 
     assert_eq!(invalid_key(load(toml)), "rules.enabled");
 }
+
+#[test]
+fn invalid_protected_pattern_is_still_reported_with_its_index() {
+    let key = invalid_key(load(
+        "[policy.exclusions]\nprotected_patterns = [\"ok\", \"(\"]\n",
+    ));
+
+    assert_eq!(key, "policy.exclusions.protected_patterns[1]");
+}
