@@ -346,3 +346,10 @@ fn unioned_arrays_are_deduplicated_within_a_single_layer() {
 
     assert_eq!(c.policy.exclusions.paths, ["a", "b"]);
 }
+
+#[test]
+fn rejects_sensitive_pattern_matching_the_empty_string() {
+    let key = invalid_key(load("[security]\nsensitive_patterns = [\"ok\", \"a*\"]\n"));
+
+    assert_eq!(key, "security.sensitive_patterns[1]");
+}

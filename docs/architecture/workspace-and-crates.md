@@ -78,7 +78,7 @@ LimitMeNoi/
 ### `limitmenoi-core`
 
 - **Modules:** `analytics/`, `config/`, `context/`, `policy/`, `rules/`, `session/`
-- **Responsibility:** domain model and decision-making that is independent of any agent. Shared types (**Proposed:** `ContentItem`, `ContentKind`, `PolicyLevel`, `OptimizationResult`, `SessionId`), the pipeline contract (`Stage`, `StagedPipeline`, `EventSink` — [OQ-04](open-questions.md#oq-04)), configuration schema and validation (`config/`, [configuration.md](configuration.md)), policy resolution, rule definitions, context management, session state, analytics aggregation ([OQ-03](open-questions.md#oq-03)).
+- **Responsibility:** domain model and decision-making that is independent of any agent. Shared types (**Proposed:** `ContentItem`, `ContentKind`, `PolicyLevel`, `OptimizationResult`, `SessionId`), the pipeline contract (`Stage`, `StagedPipeline`, `EventSink` — [OQ-04](open-questions.md#oq-04)), configuration schema and validation (`config/`, [configuration.md](configuration.md)), sensitive-output detection (`sensitive`, [security-and-privacy.md](security-and-privacy.md#sensitive-output-handling)), policy resolution, rule definitions, context management, session state, analytics aggregation ([OQ-03](open-questions.md#oq-03)).
 - **No Tokio:** `limitmenoi-core` is synchronous. Timeouts, panic isolation and the async event channel live in `limitmenoi-runtime`.
 - **Hosts:** [LimitMeNoi Core](subsystems/core.md), [Context Engine](subsystems/context-engine.md), [Policy Engine](subsystems/policy-engine.md), [Rule Engine](subsystems/rule-engine.md), [Session Manager](subsystems/session-manager.md), [Analytics Engine](subsystems/analytics-engine.md).
 - **Tech:** Serde, TOML, Regex (validating configured patterns), Tracing.
@@ -102,7 +102,7 @@ LimitMeNoi/
 - **Modules:** `api/`, `hooks/`, `ipc/`
 - **Responsibility:** the background service process. Tokio runtime, service lifecycle, the Axum local HTTP API, hook entrypoints, and local IPC (named pipes / Unix domain sockets). Wires adapters, core, engine, and storage together: builds the Core's `StagedPipeline` from the engine's stages, enforces `service.optimization_timeout` and panic isolation (fail-open), and implements `EventSink` with a Tokio broadcast channel that feeds analytics and session history.
 - **Hosts:** [communication protocol](../integrations/communication-protocol.md), service lifecycle ([Core](subsystems/core.md#service-lifecycle-phase-1)).
-- **Tech:** Tokio, Axum, Serde, Tracing.
+- **Tech:** Tokio, Axum, Serde, Tracing (`tracing-subscriber` for output; `logging` module).
 
 ### `limitmenoi-storage`
 
@@ -163,7 +163,7 @@ These rules keep each subsystem independently testable (Design Philosophy #6).
 | Axum | Local HTTP API | runtime |
 | SQLite (Rusqlite, `bundled`) | Local database | storage |
 | TOML (via Serde) | Configuration files | core (config types), cli, runtime |
-| Tracing | Structured logging and diagnostics | all crates |
+| Tracing (`tracing`, `tracing-subscriber`) | Structured logging and diagnostics; the subscriber is installed by runtime | all crates |
 | Regex | Validating and matching configured patterns (protected spans, sensitive output). Not named in README; added for configuration validation | core |
 
 README: "These are planned implementation choices and may change based on technical evaluation." LimitMeNoi does not depend on an existing AI agent framework or fork an existing token-optimization project.
