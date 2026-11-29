@@ -55,6 +55,16 @@ stateDiagram-v2
     Purged --> [*]
 ```
 
+## Implementation (Phase 1)
+
+`limitmenoi-core` module `session` holds the logic and `limitmenoi-storage` module `database` the SQLite persistence:
+
+- **Records.** `SessionRecord`: identifier, agent (the identifier's prefix before the first `:`, or `unknown`), state (`active`, `dormant`, `ended`), start, last activity and end times. `ItemRecord`: item ID, kind, outcome (`optimized` or the pass-through reason), original and returned sizes in bytes, and the names of applied operations. Neither has a field for content, and the database schema has no column for it. `storage.persist_content` and the fingerprint index arrive with the stages that need them (Phase 2).
+- **Lifecycle.** `SessionManager::resolve` finds or creates a session and marks it active; `record` appends an item record; `end` marks it ended. An ended session that receives another item becomes active again. `recover` (service start) purges expired sessions, then loads the rest; active ones become dormant until their next item.
+- **Retention.** A session expires when its *last activity* is more than `session.retention` ago; it is deleted with all its item records. Purges run at service start and whenever a new session starts. A fixed periodic interval waits for [OQ-14](../open-questions.md#oq-14). `analytics.retention` applies once analytics records exist (Phase 5). `purge` deletes one session or all on request.
+- **Fail-open.** The first storage error is logged as a warning; from then on, session state is kept in memory for the rest of the process and storage is not used again. A stored record that cannot be decoded is skipped at load (quarantined): it is replaced if its session resumes, or deleted by retention.
+- **Storage.** The database is `limitmenoi.db` in `storage.data_dir`, schema-versioned with `PRAGMA user_version`; a database from a newer version is refused. All calls block, and the runtime makes them off the async executor. Wiring into the service and the `limitmenoi data purge` command follow in the next Phase 1 change.
+
 ## Session Identification
 
 *All content in this section is **Proposed**.*

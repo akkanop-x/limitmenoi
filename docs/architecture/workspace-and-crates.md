@@ -109,6 +109,7 @@ LimitMeNoi/
 - **Modules:** `database/`, `filesystem/`
 - **Responsibility:** persistence. SQLite for sessions, optimization history, and analytics aggregates. Filesystem for configuration and local artifacts. Retention enforcement (defaults: [OQ-11](open-questions.md#oq-11)). Database-library types never appear in this crate's public API.
 - **Tech:** SQLite via Rusqlite with the `bundled` feature ([OQ-02](open-questions.md#oq-02)), Serde. Blocking calls run off the async runtime.
+- **Implemented:** `database` (session and item records; implements the core `SessionStore` trait) and `filesystem` (configuration files, the default data directory).
 
 ### `limitmenoi-cli`
 

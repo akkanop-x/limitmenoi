@@ -142,7 +142,7 @@ The thresholds are measured with the [benchmarks](../benchmarks/metrics.md) (Mem
 ## Data Retention & User Control
 
 - **What is stored:** see the table in [Session Manager — Ownership Boundary](subsystems/session-manager.md#ownership-boundary).
-- **Where:** `storage.data_dir` (a platform-specific user data directory) with owner-only permissions.
+- **Where:** `storage.data_dir` (a platform-specific user data directory) with owner-only permissions. On Unix, directories LimitMeNoi creates are `0700` and the database file is `0600`; existing directories are not changed. On Windows, the default location under `%LOCALAPPDATA%` is private to the user through its inherited access control list.
 - **Retention:** `session.retention` (default `"7d"`), `analytics.retention` (default `"30d"`) ([OQ-11](open-questions.md#oq-11)). Expired records are purged at service start and periodically.
 - **Purge (Proposed CLI):** `limitmenoi data purge [--session <id> | --before <date> | --all]`.
 - **Inspect (Proposed CLI):** `limitmenoi data show` lists what is stored, without content.

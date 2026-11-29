@@ -9,6 +9,8 @@ repository.workspace = true
 
 [dependencies]
 limitmenoi-core.workspace = true
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+tracing = "0.1.44"
 
 [lints]
 workspace = true

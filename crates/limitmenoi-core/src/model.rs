@@ -39,6 +39,34 @@ pub enum ContentKind {
     Context,
 }
 
+impl ContentKind {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::TerminalOutput,
+        Self::BuildLog,
+        Self::TestResult,
+        Self::SearchResult,
+        Self::FileContent,
+        Self::Context,
+    ];
+
+    /// The snake-case code used in configuration and storage.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TerminalOutput => "terminal_output",
+            Self::BuildLog => "build_log",
+            Self::TestResult => "test_result",
+            Self::SearchResult => "search_result",
+            Self::FileContent => "file_content",
+            Self::Context => "context",
+        }
+    }
+
+    /// The kind for a code from [`ContentKind::as_str`].
+    pub fn parse(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == code)
+    }
+}
+
 macro_rules! string_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
