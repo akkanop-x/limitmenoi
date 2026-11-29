@@ -1,0 +1,80 @@
+# LimitMeNoi default configuration.
+#
+# Schema and meaning of every key: docs/architecture/configuration.md
+# These values are identical to the built-in defaults compiled into the binary
+# (enforced by a test). Defaults are safe and local-first.
+#
+# Durations are an integer with a unit: ms, s, h or d (for example "7d").
+#
+# Keys that are commented out have no default yet:
+#   - numeric limits and timeouts are set from measurement (OQ-14);
+#   - transport.http_port is decided in Phase 3;
+#   - security.auth is not accepted until OQ-10 is resolved.
+
+[service]
+log_level = "info"                # trace | debug | info | warn | error
+# optimization_timeout =          # on timeout the original content is returned (fail-open)
+
+[transport]
+mode = "ipc"                      # ipc | http | both (final strategy: OQ-01)
+http_bind = "127.0.0.1"           # loopback only; other addresses need security.allow_network = true
+# http_port =
+# ipc_path =                      # default: Windows named pipe / Unix domain socket
+
+[policy]
+level = "safe"                    # safe | balanced | advanced
+
+# Exclusions are merged across configuration layers, never replaced.
+[policy.exclusions]
+paths = []                        # globs, e.g. ["secrets/**"]
+commands = []
+content_kinds = []                # e.g. ["build_log", "test_result"]
+protected_patterns = []           # regexes
+
+[rules]
+enabled = []                      # empty = defaults for the policy level
+disabled = []                     # preservation rules cannot be disabled
+# max_output_lines =
+
+[dedup]
+exact = true
+normalized = true
+scope = "item"                    # item | session
+normalize_paths = false
+
+[estimator]
+strategy = "auto"                 # auto | heuristic | model; results are always labelled as estimates
+model = ""
+
+[session]
+retention = "7d"                  # OQ-11
+store_handoff_metadata = true
+
+[storage]
+# data_dir =                      # default: platform user data directory
+persist_content = false           # metadata only by default
+
+[analytics]
+enabled = true
+exclude_sensitive = true
+store_command_metadata = false    # command names/paths are not stored by default
+retention = "30d"                 # OQ-11
+
+[security]
+allow_network = false
+sensitive_patterns = []           # regexes, added to the built-in set; merged across layers
+# max_input_bytes =
+# max_concurrent_requests =
+
+[logging]
+redact_sensitive = true
+format = "text"                   # text | json
+
+[adapters.opencode]
+enabled = false
+
+[adapters.claude_code]
+enabled = false
+
+[adapters.codex]
+enabled = false

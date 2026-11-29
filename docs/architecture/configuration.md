@@ -12,7 +12,8 @@
 - Defaults are **safe and local-first**: lowest optimization level, local-only communication, sensitive output excluded from analytics and logs.
 - Users control optimization behavior and safety levels (README "Policy Driven").
 - **Every key in this document is Proposed.** README defines the file location and format, not the keys.
-- Numeric limits are not invented here. They are `"TBD (Phase 1)"` until measured ([OQ-14](open-questions.md#oq-14)).
+- Numeric limits are not invented here. They are `"TBD (Phase 1)"` until measured ([OQ-14](open-questions.md#oq-14)). Until then the key has no default: it is left unset (commented out in `config/default.toml`), and an unset limit is not enforced.
+- The schema types, layering and validation live in `limitmenoi-core` module `config/`. That module parses TOML text only; reading files is done by the caller.
 
 ## Resolution Order (Proposed)
 
@@ -23,7 +24,7 @@ From lowest to highest precedence:
 3. User configuration file (location decided in Phase 1).
 4. Command-line flags (Clap).
 
-Later sources override earlier ones key by key. Policy **exclusions and protections are merged (unioned)**, not overridden, so a later source cannot silently drop a protection.
+Later sources override earlier ones key by key. Policy **exclusions and protections are merged (unioned)**, not overridden, so a later source cannot silently drop a protection. The unioned keys are `policy.exclusions.paths`, `policy.exclusions.commands`, `policy.exclusions.content_kinds`, `policy.exclusions.protected_patterns` and `security.sensitive_patterns`. Every other array is replaced. Built-in `[adapters.<name>]` entries that a source does not mention are kept.
 
 ## Schema (Proposed)
 
@@ -55,7 +56,7 @@ Later sources override earlier ones key by key. Policy **exclusions and protecti
 |---|---|---|---|---|
 | `paths` | array of glob strings | `[]` | Content from these paths is never modified | [Policy Engine](subsystems/policy-engine.md) |
 | `commands` | array of patterns | `[]` | Output of these commands is never modified | [Policy Engine](subsystems/policy-engine.md) |
-| `content_kinds` | array of `ContentKind` names | `[]` | Content kinds passed through unchanged | [Policy Engine](subsystems/policy-engine.md) |
+| `content_kinds` | array of `ContentKind` names in snake case (`"terminal_output"`, `"build_log"`, `"test_result"`, `"search_result"`, `"file_content"`, `"context"`) | `[]` | Content kinds passed through unchanged | [Policy Engine](subsystems/policy-engine.md) |
 | `protected_patterns` | array of regex strings | `[]` | Spans matching these are always preserved | [Policy Engine](subsystems/policy-engine.md) |
 
 ### `[rules]`
@@ -112,7 +113,7 @@ Preservation rules (`preserve-errors-and-paths`, `preserve-test-failures`) canno
 | Key | Type | Default | Purpose | Subsystem |
 |---|---|---|---|---|
 | `allow_network` | bool | `false` | Permits a non-loopback `http_bind`. Must be set explicitly. | [Security](security-and-privacy.md) |
-| `auth` | string | `"TBD (Phase 3)"` ([OQ-10](open-questions.md#oq-10)) | Local API authentication scheme | [Security](security-and-privacy.md) |
+| `auth` | string | `"TBD (Phase 3)"` ([OQ-10](open-questions.md#oq-10)); rejected as an unknown key until then | Local API authentication scheme | [Security](security-and-privacy.md) |
 | `sensitive_patterns` | array of regex strings | built-in set (see [Security](security-and-privacy.md#sensitive-output-handling)) | Extra patterns treated as sensitive | [Security](security-and-privacy.md) |
 | `max_input_bytes` | integer | `"TBD (Phase 1)"` | Reject or pass through larger inputs | [Security](security-and-privacy.md) |
 | `max_concurrent_requests` | integer | `"TBD (Phase 1)"` | Concurrency limit | [Security](security-and-privacy.md) |
@@ -205,7 +206,9 @@ enabled = false
 enabled = false
 ```
 
-The `"TBD (…)"` strings are placeholders in this specification. The shipped file contains real values once [OQ-14](open-questions.md#oq-14) is resolved. Retention defaults are set by [OQ-11](open-questions.md#oq-11). Duration strings use explicit units (`d` for days); `"30d"` is used instead of a month unit so the value is unambiguous.
+The `"TBD (…)"` strings are placeholders in this specification. The shipped file contains real values once [OQ-14](open-questions.md#oq-14) is resolved. Retention defaults are set by [OQ-11](open-questions.md#oq-11).
+
+**Duration strings** are an integer followed by one of the units `ms`, `s`, `h` or `d` (for example `"7d"`). Minutes and months are not accepted: `m` could mean either, so a value such as `"1m"` is rejected instead of guessed. This is why the analytics retention is written `"30d"`.
 
 ## Validation
 
@@ -213,10 +216,11 @@ Configuration is validated at startup and on reload. Invalid configuration fails
 
 - Unknown sections or keys (protects against typos that silently disable a protection).
 - An unknown `policy.level` value.
-- A non-loopback `transport.http_bind` while `security.allow_network = false`.
-- Attempting to disable a preservation rule.
+- A non-loopback `transport.http_bind` while `security.allow_network = false`. `http_bind` must be an IP address or `localhost`.
+- Attempting to disable a preservation rule (rule IDs are compared without case or surrounding whitespace).
 - Invalid regex in `protected_patterns` or `sensitive_patterns`.
-- Negative or zero numeric limits.
+- Negative or zero numeric limits, ports and durations.
+- A duration string without one of the units above.
 
 A **Proposed** CLI command (`limitmenoi config validate`) runs the same validation without starting the service.
 

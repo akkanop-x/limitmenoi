@@ -7,6 +7,7 @@
 //!
 //! See `docs/architecture/subsystems/core.md`.
 
+pub mod config;
 mod model;
 mod pipeline;
 
