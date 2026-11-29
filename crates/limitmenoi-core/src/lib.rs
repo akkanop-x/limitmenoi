@@ -13,6 +13,7 @@ mod macros;
 pub mod config;
 mod model;
 mod pipeline;
+pub mod policy;
 pub mod rules;
 pub mod sensitive;
 pub mod session;
