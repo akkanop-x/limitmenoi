@@ -6,12 +6,14 @@
 //! shutdown. A startup failure (invalid configuration) never produces a
 //! `Service`; the caller reports it and exits.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use limitmenoi_core::config::{Config, ConfigError};
 use limitmenoi_core::{
-    ContentItem, CoreEvent, EventSink, OptimizationResult, PassThroughReason, StagedPipeline,
+    ContentItem, CoreEvent, EventSink, ItemId, OptimizationResult, PassThroughReason,
+    StagedPipeline,
 };
 
 /// Lifecycle state of a [`Service`].
@@ -63,12 +65,35 @@ impl EventSink for LogEvents {
     }
 }
 
-/// Shares one sink between the service and each pipeline it builds.
-struct SharedSink(Arc<dyn EventSink>);
+/// The sink each pipeline publishes to. Forwards to the service's sink,
+/// except the late outcome of an item the service already reported as
+/// timed out: a pipeline abandoned on its blocking thread may still finish
+/// and emit `ItemOptimized`, which would contradict the `Timeout` the agent
+/// actually got.
+struct PipelineSink {
+    events: Arc<dyn EventSink>,
+    abandoned: Arc<Mutex<HashSet<ItemId>>>,
+}
 
-impl EventSink for SharedSink {
+impl EventSink for PipelineSink {
     fn emit(&self, event: CoreEvent) {
-        self.0.emit(event);
+        let outcome_of = match &event {
+            CoreEvent::ItemOptimized { item } | CoreEvent::ItemPassedThrough { item, .. } => {
+                Some(item)
+            }
+            _ => None,
+        };
+        if let Some(item) = outcome_of {
+            let was_abandoned = self
+                .abandoned
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(item);
+            if was_abandoned {
+                return;
+            }
+        }
+        self.events.emit(event);
     }
 }
 
@@ -86,6 +111,8 @@ struct Inner {
     /// Held for reading by every in-flight item; shutdown takes it for
     /// writing, so it waits until they have all finished.
     in_flight: tokio::sync::RwLock<()>,
+    /// Items that timed out while their pipeline kept running.
+    abandoned: Arc<Mutex<HashSet<ItemId>>>,
 }
 
 /// The running LimitMeNoi service. Cheap to clone.
@@ -102,7 +129,12 @@ impl Service {
         build: impl Fn(&Config, Box<dyn EventSink>) -> StagedPipeline + Send + Sync + 'static,
         events: Arc<dyn EventSink>,
     ) -> Self {
-        let pipeline = build(&config, Box::new(SharedSink(Arc::clone(&events))));
+        let abandoned = Arc::new(Mutex::new(HashSet::new()));
+        let sink = PipelineSink {
+            events: Arc::clone(&events),
+            abandoned: Arc::clone(&abandoned),
+        };
+        let pipeline = build(&config, Box::new(sink));
         let service = Self {
             inner: Arc::new(Inner {
                 state: Mutex::new(ServiceState::Starting),
@@ -113,6 +145,7 @@ impl Service {
                 build: Box::new(build),
                 events,
                 in_flight: tokio::sync::RwLock::new(()),
+                abandoned,
             }),
         };
         service.set_state(ServiceState::Ready);
@@ -149,9 +182,14 @@ impl Service {
             }
             *state = ServiceState::Reloading;
         }
-        let result = match next {
+        // Restores Ready even if the pipeline builder panics.
+        let _restore = RestoreReady(self);
+        match next {
             Ok(config) => {
-                let events = Box::new(SharedSink(Arc::clone(&self.inner.events)));
+                let events = Box::new(PipelineSink {
+                    events: Arc::clone(&self.inner.events),
+                    abandoned: Arc::clone(&self.inner.abandoned),
+                });
                 let pipeline = Arc::new((self.inner.build)(&config, events));
                 *self
                     .inner
@@ -166,17 +204,7 @@ impl Service {
                 tracing::error!(%error, "invalid configuration; keeping the previous one");
                 Err(ReloadError::Invalid(error))
             }
-        };
-        // Shutdown may have started meanwhile; never overwrite Draining.
-        let mut state = self
-            .inner
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if *state == ServiceState::Reloading {
-            *state = ServiceState::Ready;
         }
-        result
     }
 
     /// Optimizes one item. Never fails: on timeout, panic, oversize input or
@@ -212,7 +240,14 @@ impl Service {
         let joined = match active.config.service.optimization_timeout {
             Some(limit) => match tokio::time::timeout(limit.as_duration(), task).await {
                 Ok(joined) => joined,
-                Err(_elapsed) => return self.pass_through(fallback, PassThroughReason::Timeout),
+                Err(_elapsed) => {
+                    self.inner
+                        .abandoned
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(fallback.id.clone());
+                    return self.pass_through(fallback, PassThroughReason::Timeout);
+                }
             },
             None => task.await,
         };
@@ -244,7 +279,17 @@ impl Service {
     /// every in-flight item has finished (each bounded by
     /// `service.optimization_timeout` when it is set).
     pub async fn shutdown(&self) {
-        self.set_state(ServiceState::Draining);
+        {
+            let mut state = self
+                .inner
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if *state == ServiceState::Stopped {
+                return;
+            }
+            *state = ServiceState::Draining;
+        }
         tracing::info!("draining in-flight items");
         let _all = self.inner.in_flight.write().await;
         self.set_state(ServiceState::Stopped);
@@ -267,6 +312,24 @@ impl Service {
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = state;
+    }
+}
+
+/// Sets the state back to `Ready` when a reload ends, unless shutdown
+/// started meanwhile (never overwrite `Draining`).
+struct RestoreReady<'a>(&'a Service);
+
+impl Drop for RestoreReady<'_> {
+    fn drop(&mut self) {
+        let mut state = self
+            .0
+            .inner
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *state == ServiceState::Reloading {
+            *state = ServiceState::Ready;
+        }
     }
 }
 

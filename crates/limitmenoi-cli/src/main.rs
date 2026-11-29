@@ -68,6 +68,10 @@ fn start(args: ConfigArgs) -> ExitCode {
         }
     };
     runtime.block_on(run(args, config));
+    // A pipeline abandoned after a timeout may still be running on a
+    // blocking thread; do not wait for it at exit (dropping the runtime
+    // would).
+    runtime.shutdown_background();
     ExitCode::SUCCESS
 }
 
@@ -85,29 +89,44 @@ async fn run(args: ConfigArgs, config: Config) {
     service.shutdown().await;
 }
 
+/// Waits for Ctrl-C or SIGTERM; SIGHUP reloads the configuration.
 #[cfg(unix)]
 async fn wait_for_shutdown(service: &Service, args: &ConfigArgs) {
     use tokio::signal::unix::{SignalKind, signal};
-    let Ok(mut hangup) = signal(SignalKind::hangup()) else {
-        eprintln!("limitmenoi: SIGHUP reload unavailable");
+    let (Ok(mut hangup), Ok(mut terminate)) = (
+        signal(SignalKind::hangup()),
+        signal(SignalKind::terminate()),
+    ) else {
+        eprintln!("limitmenoi: SIGHUP/SIGTERM handling unavailable; stop with Ctrl-C");
         wait_for_ctrl_c().await;
         return;
     };
+    // Created once so a Ctrl-C during a reload is not lost.
+    let ctrl_c = wait_for_ctrl_c();
+    tokio::pin!(ctrl_c);
     loop {
         tokio::select! {
-            () = wait_for_ctrl_c() => return,
-            _ = hangup.recv() => {
-                let next = cli::load_config(args, filesystem::default_config_path());
-                match next {
-                    Ok(config) => {
-                        // Errors are logged by Service::reload.
-                        let _ = service.reload(Ok(config));
-                    }
-                    Err(error) => {
-                        eprintln!("limitmenoi: reload failed, keeping the previous configuration: {error}");
-                    }
-                }
+            () = &mut ctrl_c => return,
+            _ = terminate.recv() => return,
+            _ = hangup.recv() => reload(service, args),
+        }
+    }
+}
+
+/// Reloads from the same sources; on failure the previous configuration
+/// stays active.
+#[cfg(unix)]
+fn reload(service: &Service, args: &ConfigArgs) {
+    match cli::load_config(args, filesystem::default_config_path()) {
+        // Invalid configurations are logged by Service::reload itself.
+        Ok(config) => match service.reload(Ok(config)) {
+            Err(limitmenoi_runtime::service::ReloadError::NotReady(state)) => {
+                tracing::warn!(?state, "reload ignored: service is not ready");
             }
+            Ok(()) | Err(_) => {}
+        },
+        Err(error) => {
+            eprintln!("limitmenoi: reload failed, keeping the previous configuration: {error}");
         }
     }
 }

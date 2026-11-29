@@ -92,6 +92,16 @@ impl std::error::Error for ReadError {
 /// `optional` is true (the default user file need not exist); an explicitly
 /// requested file must exist.
 pub fn read_config_file(path: &Path, optional: bool) -> Result<Option<String>, ReadError> {
+    // Refuse directories, FIFOs and devices (`--config /dev/zero` would
+    // never finish reading).
+    if let Ok(meta) = std::fs::metadata(path) {
+        if !meta.is_file() {
+            return Err(ReadError {
+                path: path.to_path_buf(),
+                source: io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"),
+            });
+        }
+    }
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if optional && e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -202,6 +212,16 @@ mod tests {
         let path = scratch_dir("optional").join("absent.toml");
 
         assert!(read_config_file(&path, true).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_directory_is_rejected_even_when_optional() {
+        let dir = scratch_dir("directory");
+
+        let err = read_config_file(&dir, true).unwrap_err();
+
+        assert_eq!(err.path, dir);
+        assert_eq!(err.source.kind(), io::ErrorKind::InvalidInput);
     }
 
     #[test]

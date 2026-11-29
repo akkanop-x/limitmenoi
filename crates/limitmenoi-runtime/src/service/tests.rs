@@ -272,3 +272,105 @@ async fn reload_after_shutdown_is_refused() {
         "{err}"
     );
 }
+
+// --- cases raised by the ECC reviews of PR #7 ---
+
+#[tokio::test(start_paused = true)]
+async fn timed_out_item_is_marked_abandoned() {
+    let (make, mut entered, release) = blocking();
+    let (service, _) = start_with("[service]\noptimization_timeout = \"2s\"\n", make);
+    let pending = tokio::spawn({
+        let service = service.clone();
+        async move { service.optimize(item("original")).await }
+    });
+    entered.recv().await.unwrap();
+    tokio::time::advance(std::time::Duration::from_secs(3)).await;
+    pending.await.unwrap();
+
+    assert!(
+        service
+            .inner
+            .abandoned
+            .lock()
+            .unwrap()
+            .contains(&ItemId::new("item-1"))
+    );
+    drop(release);
+}
+
+#[test]
+fn pipeline_sink_mutes_the_late_outcome_of_an_abandoned_item() {
+    let rec = Recorder::default();
+    let abandoned = Arc::new(Mutex::new(std::collections::HashSet::new()));
+    abandoned.lock().unwrap().insert(ItemId::new("late"));
+    let sink = PipelineSink {
+        events: Arc::new(rec.clone()),
+        abandoned: Arc::clone(&abandoned),
+    };
+
+    sink.emit(CoreEvent::ItemOptimized {
+        item: ItemId::new("late"),
+    });
+    sink.emit(CoreEvent::ItemOptimized {
+        item: ItemId::new("other"),
+    });
+
+    assert_eq!(
+        rec.events(),
+        [CoreEvent::ItemOptimized {
+            item: ItemId::new("other")
+        }],
+        "only the abandoned item's outcome is muted"
+    );
+    assert!(abandoned.lock().unwrap().is_empty(), "the mark is cleared");
+}
+
+#[tokio::test]
+async fn reload_restores_ready_when_the_builder_panics() {
+    let rec = Recorder::default();
+    let service = Service::start(
+        config(""),
+        |cfg, events| {
+            assert!(cfg.policy.level != PolicyLevel::Advanced, "builder bug");
+            StagedPipeline::new(cfg.policy.level, vec![Box::new(Tag)], events)
+        },
+        Arc::new(rec),
+    );
+
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        service.reload(Ok(config("[policy]\nlevel = \"advanced\"\n")))
+    }));
+
+    assert!(panicked.is_err());
+    assert_eq!(service.state(), ServiceState::Ready);
+    service
+        .reload(Ok(config("[policy]\nlevel = \"balanced\"\n")))
+        .unwrap();
+    assert_eq!(service.optimize(item("x")).await.optimized, "x|Balanced");
+}
+
+#[tokio::test]
+async fn second_shutdown_keeps_the_service_stopped() {
+    let (service, _) = start_with("", || Box::new(Tag));
+    service.shutdown().await;
+
+    // Hold the in-flight gate so a second shutdown that re-entered Draining
+    // would be observable while it waits.
+    let guard = service.inner.in_flight.read().await;
+    let second = tokio::spawn({
+        let service = service.clone();
+        async move { service.shutdown().await }
+    });
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        service.state(),
+        ServiceState::Stopped,
+        "not reset to Draining"
+    );
+    drop(guard);
+    second.await.unwrap();
+
+    assert_eq!(service.state(), ServiceState::Stopped);
+}
