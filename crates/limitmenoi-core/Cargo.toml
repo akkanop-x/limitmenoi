@@ -1,0 +1,15 @@
+[package]
+name = "limitmenoi-core"
+description = "LimitMeNoi domain model and pipeline contract (synchronous, agent-independent)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# Dependency rule 1 (docs/architecture/workspace-and-crates.md): no other
+# workspace crate, no agent-specific code, and no Tokio (OQ-04).
+[dependencies]
+
+[lints]
+workspace = true

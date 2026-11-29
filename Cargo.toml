@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/limitmenoi-core",
+    "crates/limitmenoi-engine",
+    "crates/limitmenoi-adapters",
+    "crates/limitmenoi-runtime",
+    "crates/limitmenoi-storage",
+    "crates/limitmenoi-cli",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+repository = "https://github.com/akkanop-x/limitmenoi"
+
+[workspace.dependencies]
+limitmenoi-core = { path = "crates/limitmenoi-core" }
+limitmenoi-engine = { path = "crates/limitmenoi-engine" }
+limitmenoi-adapters = { path = "crates/limitmenoi-adapters" }
+limitmenoi-runtime = { path = "crates/limitmenoi-runtime" }
+limitmenoi-storage = { path = "crates/limitmenoi-storage" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

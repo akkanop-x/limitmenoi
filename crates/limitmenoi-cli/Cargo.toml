@@ -1,0 +1,18 @@
+[package]
+name = "limitmenoi-cli"
+description = "LimitMeNoi command-line entry point."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "limitmenoi"
+path = "src/main.rs"
+
+[dependencies]
+limitmenoi-runtime.workspace = true
+
+[lints]
+workspace = true
