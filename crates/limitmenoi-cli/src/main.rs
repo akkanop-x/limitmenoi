@@ -10,15 +10,56 @@ use limitmenoi_core::StagedPipeline;
 use limitmenoi_core::config::Config;
 use limitmenoi_runtime::logging;
 use limitmenoi_runtime::service::{LogEvents, Service};
+use limitmenoi_runtime::sessions::{self, SessionRecorder, SessionSink};
 use limitmenoi_storage::filesystem;
 
-use cli::{Cli, Command, ConfigArgs, ConfigCommand};
+use cli::{Cli, Command, ConfigArgs, ConfigCommand, DataCommand, PurgeArgs};
 
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Start(args) => start(args),
         Command::Config(ConfigCommand::Validate(args)) => validate(&args),
         Command::Config(ConfigCommand::Path) => print_path(),
+        Command::Data(DataCommand::Purge(args)) => purge(&args),
+        Command::Data(DataCommand::Path(args)) => print_database_path(&args),
+    }
+}
+
+/// The database path for `args`, or the reason it cannot be determined.
+fn database_path(args: &ConfigArgs) -> Result<std::path::PathBuf, String> {
+    let config = cli::load_config(args, filesystem::default_config_path())
+        .map_err(|error| error.to_string())?;
+    sessions::database_path(&config, filesystem::default_data_dir()).ok_or_else(|| {
+        "cannot determine the data directory (LOCALAPPDATA/HOME unset); set storage.data_dir"
+            .to_string()
+    })
+}
+
+fn print_database_path(args: &ConfigArgs) -> ExitCode {
+    match database_path(args) {
+        Ok(path) => {
+            println!("{}", path.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn purge(args: &PurgeArgs) -> ExitCode {
+    let result = database_path(&args.config)
+        .and_then(|path| cli::purge_database(&path, &args.filter()).map(|outcome| (path, outcome)));
+    match result {
+        Ok((path, outcome)) => {
+            println!("{}", cli::purge_message(&path, outcome));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -67,7 +108,16 @@ fn start(args: ConfigArgs) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    runtime.block_on(run(args, config));
+    // Session records are written on their own thread. The database
+    // location and retention are read once, at start.
+    let recorder = SessionRecorder::start(
+        sessions::database_path(&config, filesystem::default_data_dir()),
+        config.session.retention.as_duration(),
+    );
+    runtime.block_on(run(args, config, recorder.sink()));
+    // Writes the records already queued, then stops the writer thread
+    // (blocking; this is outside the async runtime).
+    recorder.stop();
     // A pipeline abandoned after a timeout may still be running on a
     // blocking thread; do not wait for it at exit (dropping the runtime
     // would).
@@ -76,13 +126,14 @@ fn start(args: ConfigArgs) -> ExitCode {
 }
 
 /// Runs until Ctrl-C, reloading on SIGHUP (Unix), then drains and stops.
-async fn run(args: ConfigArgs, config: Config) {
+async fn run(args: ConfigArgs, config: Config, sessions: SessionSink) {
     // Optimization stages arrive in Phase 2; until then every item is
     // returned unchanged.
-    let service = Service::start(
+    let service = Service::start_with_sessions(
         config,
         |cfg, events| StagedPipeline::new(cfg.policy.level, Vec::new(), events),
         Arc::new(LogEvents),
+        sessions,
     );
     eprintln!("limitmenoi: ready (no transports until Phase 3); press Ctrl-C to stop");
     wait_for_shutdown(&service, &args).await;

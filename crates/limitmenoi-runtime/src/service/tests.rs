@@ -386,3 +386,132 @@ async fn second_shutdown_keeps_the_service_stopped() {
 
     assert_eq!(service.state(), ServiceState::Stopped);
 }
+
+#[tokio::test]
+async fn every_item_outcome_is_recorded_once_in_its_session() {
+    use crate::sessions::SessionRecorder;
+    use limitmenoi_core::session::{ItemOutcome, RecordedOperation, SessionStore};
+    use limitmenoi_storage::database::{DATABASE_FILE, Database};
+
+    let dir = std::env::temp_dir()
+        .join("limitmenoi-runtime-tests")
+        .join(format!("service-sessions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join(DATABASE_FILE);
+    let recorder = SessionRecorder::start(Some(path.clone()), std::time::Duration::from_secs(3600));
+    let service = Service::start_with_sessions(
+        config("[security]\nmax_input_bytes = 8\n"),
+        |cfg, events| StagedPipeline::new(cfg.policy.level, vec![Box::new(Tag)], events),
+        Arc::new(Recorder::default()),
+        recorder.sink(),
+    );
+
+    service.optimize(item("small")).await;
+    service.optimize(item("much too large")).await;
+    service.shutdown().await;
+    service.optimize(item("late")).await;
+    drop(service);
+    drop(recorder);
+
+    let items = Database::open(&path)
+        .unwrap()
+        .load_items(&SessionId::new("test:s1"))
+        .unwrap();
+    let outcomes: Vec<_> = items.iter().map(|i| i.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [
+            ItemOutcome::Optimized,
+            ItemOutcome::InputTooLarge,
+            ItemOutcome::ShuttingDown
+        ]
+    );
+    assert_eq!(items[0].original_bytes, 5);
+    assert_eq!(items[0].optimized_bytes, "small|Safe".len() as u64);
+    assert_eq!(
+        items[0].operations,
+        [RecordedOperation {
+            stage: "tag".to_string(),
+            operation: "tag".to_string(),
+        }]
+    );
+    assert_eq!(items[1].original_bytes, items[1].optimized_bytes);
+}
+
+/// A service recording sessions to a fresh database, and that database.
+fn start_recording(
+    test: &str,
+    toml: &str,
+    stage: impl Fn() -> Box<dyn Stage> + Send + Sync + 'static,
+) -> (
+    Service,
+    crate::sessions::SessionRecorder,
+    std::path::PathBuf,
+) {
+    let dir = std::env::temp_dir()
+        .join("limitmenoi-runtime-tests")
+        .join(format!("{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join(limitmenoi_storage::database::DATABASE_FILE);
+    let recorder = crate::sessions::SessionRecorder::start(
+        Some(path.clone()),
+        std::time::Duration::from_secs(3600),
+    );
+    let service = Service::start_with_sessions(
+        config(toml),
+        move |cfg, events| StagedPipeline::new(cfg.policy.level, vec![stage()], events),
+        Arc::new(Recorder::default()),
+        recorder.sink(),
+    );
+    (service, recorder, path)
+}
+
+fn recorded_outcomes(path: &std::path::Path) -> Vec<limitmenoi_core::session::ItemOutcome> {
+    use limitmenoi_core::session::SessionStore;
+    limitmenoi_storage::database::Database::open(path)
+        .unwrap()
+        .load_items(&SessionId::new("test:s1"))
+        .unwrap()
+        .into_iter()
+        .map(|i| i.outcome)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_stage_panic_is_recorded_as_a_stage_error() {
+    let (service, recorder, path) = start_recording("record-panic", "", || Box::new(Panics));
+
+    service.optimize(item("original")).await;
+    recorder.stop();
+
+    assert_eq!(
+        recorded_outcomes(&path),
+        [limitmenoi_core::session::ItemOutcome::StageError]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timeout_is_recorded_once_and_the_late_result_is_not() {
+    let (make, mut entered, release) = blocking();
+    let (service, recorder, path) = start_recording(
+        "record-timeout",
+        "[service]\noptimization_timeout = \"2s\"\n",
+        make,
+    );
+
+    let pending = tokio::spawn({
+        let service = service.clone();
+        async move { service.optimize(item("original")).await }
+    });
+    assert!(entered.recv().await.is_some(), "stage is running");
+    tokio::time::advance(std::time::Duration::from_secs(3)).await;
+    pending.await.unwrap();
+    // The abandoned pipeline finishes now; its result must not be recorded.
+    drop(release);
+    recorder.stop();
+
+    assert_eq!(
+        recorded_outcomes(&path),
+        [limitmenoi_core::session::ItemOutcome::Timeout]
+    );
+}
