@@ -113,7 +113,7 @@ LimitMeNoi/
 ### `limitmenoi-cli`
 
 - **Modules:** `main.rs`
-- **Responsibility:** command-line entry point. **Proposed** commands: start/stop/status of the service, configuration validation, reports, data purge.
+- **Responsibility:** command-line entry point. Implemented: `start` (foreground), `config validate`, `config path`. **Proposed:** `stop`/`status` (need the transports, [OQ-01](open-questions.md#oq-01)), reports, data purge.
 - **Tech:** Clap, Tokio.
 
 ## Dependency Graph (Proposed)

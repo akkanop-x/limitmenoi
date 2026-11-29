@@ -45,7 +45,22 @@ impl std::error::Error for LoggingError {}
 pub fn init(config: &Config) -> Result<(), LoggingError> {
     let subscriber = subscriber(config, io::stderr)?;
     tracing::subscriber::set_global_default(subscriber)
-        .map_err(|_| LoggingError::AlreadyInitialized)
+        .map_err(|_| LoggingError::AlreadyInitialized)?;
+    install_panic_hook();
+    Ok(())
+}
+
+/// Replaces the default panic hook, which prints the panic message to stderr
+/// outside the redacting formatter. A message can quote content (a failed
+/// string slice embeds part of the string), so only the location is logged.
+pub fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_default();
+        tracing::error!(%location, "panicked (message withheld: it may contain content)");
+    }));
 }
 
 /// Builds a subscriber for `config` that writes through `make_writer`.
@@ -308,6 +323,24 @@ mod tests {
         let span = &json_lines(&logs)[0]["spans"][0];
         assert_eq!(span["name"], "sp");
         assert_eq!(span["fields"]["name"], "x");
+    }
+
+    #[test]
+    fn panic_hook_logs_the_location_but_never_the_message() {
+        let logs = capture("", || {
+            let previous = std::panic::take_hook();
+            install_panic_hook();
+            let result = std::panic::catch_unwind(|| {
+                panic!("PANIC-MARKER API_TOKEN=leaked");
+            });
+            std::panic::set_hook(previous);
+            assert!(result.is_err());
+        });
+
+        assert!(logs.contains("panicked"), "{logs}");
+        assert!(logs.contains("mod.rs"), "location missing: {logs}");
+        assert!(!logs.contains("PANIC-MARKER"), "{logs}");
+        assert!(!logs.contains("leaked"), "{logs}");
     }
 
     #[test]

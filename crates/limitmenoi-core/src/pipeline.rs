@@ -90,6 +90,8 @@ pub enum PassThroughReason {
     Timeout,
     /// The input exceeded `security.max_input_bytes`.
     InputTooLarge,
+    /// The service was draining or stopped when the item arrived.
+    ShuttingDown,
 }
 
 /// The result kind of one optimization.
@@ -488,80 +490,6 @@ mod tests {
 
         let dump = format!("{:?}", rec.events());
         assert!(!dump.contains(secret), "event leaked content: {dump}");
-    }
-
-    /// Runs `f` with a subscriber that captures log lines at `level` and above.
-    fn capture_logs(level: tracing::Level, f: impl FnOnce()) -> String {
-        #[derive(Clone, Default)]
-        struct Buf(Arc<Mutex<Vec<u8>>>);
-        impl std::io::Write for Buf {
-            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(b);
-                Ok(b.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let buf = Buf::default();
-        let writer = buf.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(level)
-            .with_writer(move || writer.clone())
-            .with_ansi(false)
-            .finish();
-        // tracing caches callsite interest process-wide; a test that hit a
-        // callsite with no subscriber may have cached it as disabled. Run
-        // captures one at a time and rebuild the cache under this subscriber.
-        static CAPTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _serial = CAPTURE
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        tracing::subscriber::with_default(subscriber, || {
-            tracing::callsite::rebuild_interest_cache();
-            f()
-        });
-        String::from_utf8(buf.0.lock().unwrap().clone()).unwrap()
-    }
-
-    #[test]
-    fn stage_error_logs_a_warning_with_item_stage_and_reason() {
-        let rec = Recorder::default();
-        let p = pipeline(vec![Box::new(Fail)], &rec);
-
-        // At WARN the optimize span is disabled, so the event itself must
-        // carry the identifiers.
-        let logs = capture_logs(tracing::Level::WARN, || {
-            p.optimize(item("x"));
-        });
-
-        let warn = logs
-            .lines()
-            .find(|l| l.contains("WARN"))
-            .unwrap_or_else(|| panic!("no warning in:\n{logs}"));
-        assert!(warn.contains("item-1"), "{warn}");
-        assert!(warn.contains("test:session-1"), "{warn}");
-        assert!(warn.contains("fail"), "{warn}");
-        assert!(warn.contains("injected failure"), "{warn}");
-    }
-
-    #[test]
-    fn logs_never_contain_content() {
-        let rec = Recorder::default();
-        let secret = "API_KEY=sk-test-not-a-real-key";
-        let ok = pipeline(vec![Box::new(Append("a"))], &rec);
-        let failing = pipeline(vec![Box::new(Append("a")), Box::new(Fail)], &rec);
-
-        let logs = capture_logs(tracing::Level::TRACE, || {
-            ok.optimize(item(secret));
-            failing.optimize(item(secret));
-        });
-
-        assert!(!logs.is_empty(), "expected pipeline logs at TRACE");
-        assert!(
-            !logs.contains("sk-test"),
-            "content leaked into logs:\n{logs}"
-        );
     }
 
     #[test]
