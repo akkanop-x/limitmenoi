@@ -12,7 +12,11 @@ name = "limitmenoi"
 path = "src/main.rs"
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+limitmenoi-core.workspace = true
 limitmenoi-runtime.workspace = true
+limitmenoi-storage.workspace = true
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal"] }
 
 [lints]
 workspace = true

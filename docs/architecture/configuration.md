@@ -21,7 +21,7 @@ From lowest to highest precedence:
 
 1. Built-in defaults compiled into the binary (identical to `config/default.toml`).
 2. `config/default.toml`.
-3. User configuration file (location decided in Phase 1).
+3. User configuration file: `--config FILE`, or by default `%APPDATA%\limitmenoi\config.toml` on Windows, `~/Library/Application Support/limitmenoi/config.toml` on macOS, and `$XDG_CONFIG_HOME/limitmenoi/config.toml` (else `~/.config/limitmenoi/config.toml`) elsewhere. A missing default file is ignored; a missing `--config` file is an error. `limitmenoi config path` prints the default.
 4. Command-line flags (Clap).
 
 Later sources override earlier ones key by key. Policy **exclusions and protections are merged (unioned)**, not overridden, so a later source cannot silently drop a protection. The unioned keys are `policy.exclusions.paths`, `policy.exclusions.commands`, `policy.exclusions.content_kinds`, `policy.exclusions.protected_patterns` and `security.sensitive_patterns`. Every other array is replaced. Built-in `[adapters.<name>]` entries that a source does not mention are kept.
@@ -222,7 +222,7 @@ Configuration is validated at startup and on reload. Invalid configuration fails
 - Negative or zero numeric limits, ports and durations.
 - A duration string without one of the units above.
 
-A **Proposed** CLI command (`limitmenoi config validate`) runs the same validation without starting the service.
+`limitmenoi config validate [--config FILE]` runs the same validation without starting the service. Command-line flags implemented so far: `--log-level` and `--policy`.
 
 ## Open Questions
 

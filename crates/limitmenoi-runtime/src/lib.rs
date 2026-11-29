@@ -5,10 +5,11 @@
 //! (fail-open), and is the only crate that opens sockets, pipes or HTTP
 //! listeners (dependency rule 4 in `docs/architecture/workspace-and-crates.md`).
 //!
-//! Phase 1 so far provides [`logging`]; the lifecycle arrives in a later
-//! Phase 1 change.
+//! Phase 1 provides [`logging`] and the [`service`] lifecycle. Transports
+//! (local API and IPC) arrive in Phase 3 (OQ-01).
 
 pub mod logging;
+pub mod service;
 
 // The crate graph (workspace-and-crates.md) is fixed in Phase 1, before code uses it.
 use limitmenoi_adapters as _;

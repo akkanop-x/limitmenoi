@@ -124,6 +124,8 @@ stateDiagram-v2
     Failed --> [*]
 ```
 
+**Implemented in `limitmenoi-runtime` module `service`:** `Service::start` (Starting → Ready), `reload` (Ready → Reloading → Ready; an invalid configuration is logged and the old one kept), `shutdown` (Draining: new items pass through with reason `ShuttingDown`; waits for in-flight items → Stopped) and `optimize`, which runs the pipeline on a blocking thread and fails open on `service.optimization_timeout`, a panic, or `security.max_input_bytes`. A timed-out pipeline keeps running on its thread; its result is discarded. `Failed` is not a runtime state: an invalid configuration at startup makes `limitmenoi start` print the error and exit with a failure code. Reload is triggered by SIGHUP on Unix; Windows has no reload trigger yet. The log level and format are fixed at startup. `limitmenoi start` runs in the foreground until Ctrl-C. `stop` and `status` need a channel to the running service and wait for the transports ([OQ-01](../open-questions.md#oq-01), Phase 3).
+
 ## Logging & Error Handling (Phase 1)
 
 README Phase 1: "Establish logging and error handling".

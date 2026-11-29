@@ -90,6 +90,8 @@ pub enum PassThroughReason {
     Timeout,
     /// The input exceeded `security.max_input_bytes`.
     InputTooLarge,
+    /// The service was draining or stopped when the item arrived.
+    ShuttingDown,
 }
 
 /// The result kind of one optimization.
