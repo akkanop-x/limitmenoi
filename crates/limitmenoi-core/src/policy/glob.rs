@@ -26,6 +26,9 @@ impl PathGlob {
     pub fn new(pattern: &str) -> Result<PathGlob, String> {
         let pattern = pattern.replace('\\', "/");
         let pattern = pattern.trim_matches('/');
+        if pattern.is_empty() {
+            return Err("the pattern is empty".to_string());
+        }
         let body = translate_path(pattern);
         Regex::new(&format!("(?is)^(?:.*[/:])?{body}(?:/.*)?$"))
             .map(Self)
@@ -201,6 +204,13 @@ mod tests {
         assert!(path("secrets/*").is_match("secrets//key"));
         assert!(path("secrets/*").is_match("secrets/./key"));
         assert!(path("secrets/**").is_match(r"C:secrets\key"));
+    }
+
+    #[test]
+    fn empty_path_patterns_are_rejected() {
+        for pattern in ["", "/", "//", r"\"] {
+            assert!(PathGlob::new(pattern).is_err(), "{pattern:?}");
+        }
     }
 
     #[test]

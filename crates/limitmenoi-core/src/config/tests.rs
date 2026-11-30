@@ -406,3 +406,12 @@ fn rejects_a_protected_pattern_matching_the_empty_string() {
 
     assert_eq!(key, "policy.exclusions.protected_patterns[1]");
 }
+
+#[test]
+fn rejects_an_empty_path_exclusion() {
+    let key = invalid_key(load(
+        "[policy.exclusions]\npaths = [\"secrets/**\", \"/\"]\n",
+    ));
+
+    assert_eq!(key, "policy.exclusions.paths[1]");
+}
