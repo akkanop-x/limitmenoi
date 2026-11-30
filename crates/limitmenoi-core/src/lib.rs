@@ -13,10 +13,14 @@ mod macros;
 pub mod config;
 mod model;
 mod pipeline;
+pub mod policy;
+pub mod rules;
 pub mod sensitive;
 pub mod session;
 
-pub use model::{AppliedOperation, ContentItem, ContentKind, ItemId, PolicyLevel, SessionId};
+pub use model::{
+    AppliedOperation, ContentItem, ContentKind, ItemId, ItemSource, PolicyLevel, SessionId,
+};
 pub use pipeline::{
     CoreEvent, EventSink, OptimizationResult, Outcome, PassThroughReason, Stage, StageContext,
     StageError, StageOutput, StagedPipeline,

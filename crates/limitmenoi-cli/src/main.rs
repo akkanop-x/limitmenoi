@@ -9,7 +9,7 @@ use clap::Parser;
 use limitmenoi_core::StagedPipeline;
 use limitmenoi_core::config::Config;
 use limitmenoi_runtime::logging;
-use limitmenoi_runtime::service::{LogEvents, Service};
+use limitmenoi_runtime::service::{self, LogEvents, Service};
 use limitmenoi_runtime::sessions::{self, SessionRecorder, SessionSink};
 use limitmenoi_storage::filesystem;
 
@@ -131,7 +131,7 @@ async fn run(args: ConfigArgs, config: Config, sessions: SessionSink) {
     // returned unchanged.
     let service = Service::start_with_sessions(
         config,
-        |cfg, events| StagedPipeline::new(cfg.policy.level, Vec::new(), events),
+        |cfg, events| StagedPipeline::new(service::policy_resolver(cfg), Vec::new(), events),
         Arc::new(LogEvents),
         sessions,
     );

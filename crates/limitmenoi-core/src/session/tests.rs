@@ -415,6 +415,10 @@ fn every_pass_through_reason_maps_to_an_outcome() {
         (PassThroughReason::Timeout, ItemOutcome::Timeout),
         (PassThroughReason::InputTooLarge, ItemOutcome::InputTooLarge),
         (PassThroughReason::ShuttingDown, ItemOutcome::ShuttingDown),
+        (
+            PassThroughReason::Excluded(crate::policy::Exclusion::Path),
+            ItemOutcome::Excluded,
+        ),
     ];
     for (reason, expected) in cases {
         assert_eq!(ItemOutcome::from(&Outcome::PassedThrough(reason)), expected);
@@ -430,7 +434,7 @@ fn storage_codes_round_trip() {
         assert_eq!(SessionState::parse(state.as_str()), Some(state));
     }
     assert_eq!(SessionState::ALL.len(), 3);
-    assert_eq!(ItemOutcome::ALL.len(), 5);
+    assert_eq!(ItemOutcome::ALL.len(), 6);
     assert_eq!(ContentKind::ALL.len(), 6);
     assert_eq!(ItemOutcome::parse("bogus"), None);
     assert_eq!(SessionState::parse("bogus"), None);

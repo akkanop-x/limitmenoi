@@ -32,7 +32,7 @@ content_kinds = []                # e.g. ["build_log", "test_result"]
 protected_patterns = []           # regexes
 
 [rules]
-enabled = []                      # empty = defaults for the policy level
+enabled = []                      # added to the defaults for the policy level
 disabled = []                     # preservation rules cannot be disabled
 # max_output_lines =
 

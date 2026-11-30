@@ -55,6 +55,10 @@ Which filtering rules are enabled per level is defined in [Policy Engine — Beh
 4. **Order independence of protections:** protections are computed on the original text, before any filtering.
 5. Rules never call an LLM or any network service.
 
+## Implementation (Phase 2)
+
+`limitmenoi-core` module `rules` holds the catalogue above (`RuleId`, with each rule's kind) and the rules enabled per level ([Policy Engine](policy-engine.md)). The protection rules are implemented line by line: a line is protected when `preserve-errors-and-paths` (severity markers such as `error` and `warning`, exception names, stack frames, and file paths with a line number) or `preserve-test-failures` (`FAILED`, `--- FAIL:`, Jest `●` headings, assertions, expected/actual and left/right values, pytest `E` lines) matches it, or when a user `protected_patterns` regex matches it. Also protected: `npm ERR!`, Go `FAIL <package>`, non-zero counts such as `2 errors` or `1 failed`, `Exception`, `command failed` / `build failed`, `Segmentation fault`, and a non-zero `exit status` or `exit code`. Lines are matched with ANSI colour codes stripped, and the protected line is the original text. A zero count such as `0 errors` or `0 failed` is not protected. The protected lines are the distinct ones in order of first occurrence. The pipeline enforces them after every stage (see [Core](core.md)): distinct protected lines must stay verbatim and in order, identical copies may merge into one, and any marker must go on its own line, never appended to a protected line. The filtering rules are implemented in Phase 2's next change.
+
 ## Proposed Interface
 
 ```rust

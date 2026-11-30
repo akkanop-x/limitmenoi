@@ -223,7 +223,7 @@ pub struct Exclusions {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RulesConfig {
-    /// Explicitly enabled rule IDs (empty means the level's defaults).
+    /// Rule IDs added to the defaults for the policy level.
     pub enabled: Vec<String>,
     /// Explicitly disabled rule IDs.
     pub disabled: Vec<String>,
@@ -487,34 +487,50 @@ impl Config {
         }
     }
 
-    /// Preservation rules cannot be disabled. Compared without case or
-    /// surrounding whitespace so a variant spelling cannot slip through.
+    /// Preservation rules cannot be disabled; every ID must name a rule in
+    /// the catalogue; no rule may be both enabled and disabled. IDs are
+    /// compared without case or surrounding whitespace so a variant spelling
+    /// cannot slip through.
     fn validate_rules(&self) -> Result<(), ConfigError> {
+        use crate::rules::RuleId;
         let disabled_preservation = self.rules.disabled.iter().find(|r| {
             let r = r.trim();
             PRESERVATION_RULES.iter().any(|p| p.eq_ignore_ascii_case(r))
         });
-        match disabled_preservation {
-            Some(rule) => Err(invalid(
+        if let Some(rule) = disabled_preservation {
+            return Err(invalid(
                 "rules.disabled",
                 format!("preservation rule {rule:?} cannot be disabled"),
+            ));
+        }
+        for (key, names) in [
+            ("rules.enabled", &self.rules.enabled),
+            ("rules.disabled", &self.rules.disabled),
+        ] {
+            if let Some(name) = names.iter().find(|n| RuleId::from_config(n).is_none()) {
+                return Err(invalid(key, format!("{name:?} is not a known rule")));
+            }
+        }
+        let both = self.rules.enabled.iter().find(|e| {
+            self.rules
+                .disabled
+                .iter()
+                .any(|d| RuleId::from_config(d) == RuleId::from_config(e))
+        });
+        match both {
+            Some(rule) => Err(invalid(
+                "rules.enabled",
+                format!("rule {rule:?} is both enabled and disabled"),
             )),
             None => Ok(()),
         }
     }
 
-    /// Configured regexes must compile; sensitive patterns must also not
-    /// match the empty string.
+    /// Policy patterns (exclusion globs, protected regexes) must compile:
+    /// building the resolver checks them, so validation and use agree.
+    /// Sensitive patterns must compile and not match the empty string.
     fn validate_patterns(&self) -> Result<(), ConfigError> {
-        let protected = &self.policy.exclusions.protected_patterns;
-        for (i, pattern) in protected.iter().enumerate() {
-            regex::Regex::new(pattern).map_err(|e| {
-                invalid(
-                    format!("policy.exclusions.protected_patterns[{i}]"),
-                    e.to_string(),
-                )
-            })?;
-        }
+        crate::policy::PolicyResolver::new(self)?;
         for (i, pattern) in self.security.sensitive_patterns.iter().enumerate() {
             crate::sensitive::compile_user_pattern(pattern)
                 .map_err(|message| invalid(format!("security.sensitive_patterns[{i}]"), message))?;

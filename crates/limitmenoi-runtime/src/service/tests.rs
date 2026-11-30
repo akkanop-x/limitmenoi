@@ -30,7 +30,7 @@ impl Stage for Tag {
     }
     fn apply(&self, ctx: &StageContext, content: &str) -> Result<StageOutput, StageError> {
         Ok(StageOutput {
-            content: format!("{content}|{:?}", ctx.policy),
+            content: format!("{content}|{:?}", ctx.policy.level),
             applied: vec![AppliedOperation {
                 stage: "tag",
                 operation: "tag".to_string(),
@@ -73,6 +73,7 @@ fn item(body: &str) -> ContentItem {
         session_id: SessionId::new("test:s1"),
         kind: ContentKind::TerminalOutput,
         body: body.to_string(),
+        source: Default::default(),
     }
 }
 
@@ -87,7 +88,7 @@ fn start_with(
     let rec = Recorder::default();
     let service = Service::start(
         config(toml),
-        move |cfg, events| StagedPipeline::new(cfg.policy.level, vec![stage()], events),
+        move |cfg, events| StagedPipeline::new(policy_resolver(cfg), vec![stage()], events),
         Arc::new(rec.clone()),
     );
     (service, rec)
@@ -344,7 +345,7 @@ async fn reload_restores_ready_when_the_builder_panics() {
         config(""),
         |cfg, events| {
             assert!(cfg.policy.level != PolicyLevel::Advanced, "builder bug");
-            StagedPipeline::new(cfg.policy.level, vec![Box::new(Tag)], events)
+            StagedPipeline::new(policy_resolver(cfg), vec![Box::new(Tag)], events)
         },
         Arc::new(rec),
     );
@@ -401,7 +402,7 @@ async fn every_item_outcome_is_recorded_once_in_its_session() {
     let recorder = SessionRecorder::start(Some(path.clone()), std::time::Duration::from_secs(3600));
     let service = Service::start_with_sessions(
         config("[security]\nmax_input_bytes = 8\n"),
-        |cfg, events| StagedPipeline::new(cfg.policy.level, vec![Box::new(Tag)], events),
+        |cfg, events| StagedPipeline::new(policy_resolver(cfg), vec![Box::new(Tag)], events),
         Arc::new(Recorder::default()),
         recorder.sink(),
     );
@@ -459,7 +460,7 @@ fn start_recording(
     );
     let service = Service::start_with_sessions(
         config(toml),
-        move |cfg, events| StagedPipeline::new(cfg.policy.level, vec![stage()], events),
+        move |cfg, events| StagedPipeline::new(policy_resolver(cfg), vec![stage()], events),
         Arc::new(Recorder::default()),
         recorder.sink(),
     );
@@ -514,4 +515,32 @@ async fn a_timeout_is_recorded_once_and_the_late_result_is_not() {
         recorded_outcomes(&path),
         [limitmenoi_core::session::ItemOutcome::Timeout]
     );
+}
+
+#[tokio::test]
+async fn excluded_items_are_recorded_as_excluded() {
+    let (service, recorder, path) = start_recording(
+        "record-excluded",
+        "[policy.exclusions]\ncontent_kinds = [\"terminal_output\"]\n",
+        || Box::new(Tag),
+    );
+
+    let r = service.optimize(item("error: boom")).await;
+    recorder.stop();
+
+    assert_eq!(r.optimized, "error: boom");
+    assert_eq!(
+        recorded_outcomes(&path),
+        [limitmenoi_core::session::ItemOutcome::Excluded]
+    );
+}
+
+#[test]
+fn a_policy_that_cannot_be_built_passes_every_item_through() {
+    let mut cfg = Config::default();
+    cfg.policy.exclusions.protected_patterns = vec!["(".to_string()];
+
+    let resolver = policy_resolver(&cfg);
+
+    assert!(resolver.resolve(&item("x")).excluded.is_some());
 }

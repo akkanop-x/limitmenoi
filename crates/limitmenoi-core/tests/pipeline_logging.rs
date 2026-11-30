@@ -7,6 +7,7 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+use limitmenoi_core::policy::PolicyResolver;
 use limitmenoi_core::{
     AppliedOperation, ContentItem, ContentKind, CoreEvent, EventSink, ItemId, PolicyLevel,
     SessionId, Stage, StageContext, StageError, StageOutput, StagedPipeline,
@@ -52,11 +53,16 @@ fn item(body: &str) -> ContentItem {
         session_id: SessionId::new("test:session-1"),
         kind: ContentKind::TestResult,
         body: body.to_string(),
+        source: Default::default(),
     }
 }
 
 fn pipeline(stages: Vec<Box<dyn Stage>>) -> StagedPipeline {
-    StagedPipeline::new(PolicyLevel::Balanced, stages, Box::new(NoEvents))
+    StagedPipeline::new(
+        PolicyResolver::fixed(PolicyLevel::Balanced),
+        stages,
+        Box::new(NoEvents),
+    )
 }
 
 #[derive(Clone, Default)]
@@ -129,5 +135,43 @@ fn logs_never_contain_content() {
     assert!(
         !logs.contains("sk-test"),
         "content leaked into logs:\n{logs}"
+    );
+}
+
+/// Drops every line, including protected ones.
+struct DropAll;
+
+impl Stage for DropAll {
+    fn name(&self) -> &'static str {
+        "drop-all"
+    }
+    fn apply(&self, _: &StageContext, _: &str) -> Result<StageOutput, StageError> {
+        Ok(StageOutput::unchanged(""))
+    }
+}
+
+#[test]
+fn discarded_stage_logs_a_warning_without_content() {
+    let p = pipeline(vec![Box::new(DropAll)]);
+
+    let logs = capture_logs(tracing::Level::WARN, || {
+        p.optimize(item("error: boom"));
+    });
+
+    let warn = logs
+        .lines()
+        .find(|l| l.contains("WARN"))
+        .unwrap_or_else(|| {
+            panic!(
+                "no warning in:
+{logs}"
+            )
+        });
+    assert!(warn.contains("drop-all"), "{warn}");
+    assert!(warn.contains("item-1"), "{warn}");
+    assert!(
+        !logs.contains("boom"),
+        "content leaked:
+{logs}"
     );
 }

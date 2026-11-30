@@ -116,6 +116,8 @@ code_enum! {
         InputTooLarge => "input_too_large",
         /// Passed through because the service was shutting down.
         ShuttingDown => "shutting_down",
+        /// Passed through unchanged because a policy exclusion matched.
+        Excluded => "excluded",
     }
 }
 
@@ -127,6 +129,7 @@ impl From<&Outcome> for ItemOutcome {
             Outcome::PassedThrough(PassThroughReason::Timeout) => Self::Timeout,
             Outcome::PassedThrough(PassThroughReason::InputTooLarge) => Self::InputTooLarge,
             Outcome::PassedThrough(PassThroughReason::ShuttingDown) => Self::ShuttingDown,
+            Outcome::PassedThrough(PassThroughReason::Excluded(_)) => Self::Excluded,
         }
     }
 }

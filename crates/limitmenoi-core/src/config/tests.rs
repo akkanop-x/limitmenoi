@@ -91,7 +91,7 @@ fn parses_every_section() {
         paths = ["secrets/**"]
         content_kinds = ["build_log", "test_result"]
         [rules]
-        disabled = ["collapse-progress"]
+        disabled = ["collapse-repeated-lines"]
         max_output_lines = 200
         [dedup]
         scope = "session"
@@ -234,12 +234,12 @@ fn sensitive_patterns_are_unioned() {
 #[test]
 fn ordinary_arrays_are_replaced() {
     let c = layers(&[
-        "[rules]\ndisabled = [\"a\"]\n",
-        "[rules]\ndisabled = [\"b\"]\n",
+        "[rules]\ndisabled = [\"limit-output-length\"]\n",
+        "[rules]\ndisabled = [\"collapse-repeated-lines\"]\n",
     ])
     .unwrap();
 
-    assert_eq!(c.rules.disabled, ["b"]);
+    assert_eq!(c.rules.disabled, ["collapse-repeated-lines"]);
 }
 
 #[test]
@@ -367,4 +367,51 @@ fn accepts_an_absolute_data_directory() {
     let toml = format!("[storage]\ndata_dir = {:?}\n", dir.to_str().unwrap());
 
     assert_eq!(load(&toml).unwrap().storage.data_dir, Some(dir));
+}
+
+#[test]
+fn rejects_unknown_rule_ids() {
+    assert_eq!(
+        invalid_key(load("[rules]\nenabled = [\"nope\"]\n")),
+        "rules.enabled"
+    );
+    assert_eq!(
+        invalid_key(load("[rules]\ndisabled = [\"nope\"]\n")),
+        "rules.disabled"
+    );
+}
+
+#[test]
+fn rejects_a_rule_both_enabled_and_disabled() {
+    let toml = "[rules]\nenabled = [\"collapse-repeated-lines\"]\n\
+                disabled = [\"Collapse-Repeated-Lines\"]\n";
+
+    assert_eq!(invalid_key(load(toml)), "rules.enabled");
+}
+
+#[test]
+fn invalid_protected_pattern_is_still_reported_with_its_index() {
+    let key = invalid_key(load(
+        "[policy.exclusions]\nprotected_patterns = [\"ok\", \"(\"]\n",
+    ));
+
+    assert_eq!(key, "policy.exclusions.protected_patterns[1]");
+}
+
+#[test]
+fn rejects_a_protected_pattern_matching_the_empty_string() {
+    let key = invalid_key(load(
+        "[policy.exclusions]\nprotected_patterns = [\"ok\", \"a*\"]\n",
+    ));
+
+    assert_eq!(key, "policy.exclusions.protected_patterns[1]");
+}
+
+#[test]
+fn rejects_an_empty_path_exclusion() {
+    let key = invalid_key(load(
+        "[policy.exclusions]\npaths = [\"secrets/**\", \"/\"]\n",
+    ));
+
+    assert_eq!(key, "policy.exclusions.paths[1]");
 }
